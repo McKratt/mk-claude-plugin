@@ -84,6 +84,12 @@
       <scope>test</scope>
     </dependency>
     <dependency>
+      <!-- Only for the archfixtures/validation fixture that proves the Bean Validation ban rule. -->
+      <groupId>jakarta.validation</groupId>
+      <artifactId>jakarta.validation-api</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>com.tngtech.archunit</groupId>
       <artifactId>archunit-junit5</artifactId>
       <version>${archunit.version}</version>

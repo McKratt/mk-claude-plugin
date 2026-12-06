@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "openidea": {
+      "type": "stdio",
+      "command": "/Applications/OpenIDEA.app/Contents/MacOS/openidea",
+      "args": [
+        "--mcp-stdio",
+        "--project",
+        "/Users/kratt/git/mk-claude-plugin"
+      ]
+    }
+  }
+}

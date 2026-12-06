@@ -22,7 +22,7 @@ Ask only for what is missing, in one short message:
 
 - Group ID, artifact ID and **base package** (for example `com.example.shop`)
 - The **bounded contexts** of the application: a single one (default) or their names (for example `order`, `billing`)
-- Persistence: Spring Data JPA (default), none, or other
+- Persistence: Spring Data JPA (default), `JdbcClient` (plain SQL, see "Persistence adapter with JdbcClient" in the templates), none, or other
 - Single module (default) or multi-module (see section 6)
 
 ## 2. Package structure
@@ -55,9 +55,11 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
 │   │   ├── in/                  # incoming ports (use cases) + one command per use case
 │   │   └── out/                 # outgoing ports
 │   └── service/                 # application services *Service: implement incoming ports, own transactions and security
-└── adapter/                     # outgoing adapter packages also hold their own *AdapterConfiguration (rule 7)
+└── adapter/                     # every adapter package except controllers holds its own *AdapterConfiguration (rule 7)
     ├── in/web/                  # controllers, web models
-    ├── out/persistence/         # persistence adapter, JPA entities, mappers, Spring Data repositories
+    ├── in/event/                # transactional event listeners calling an incoming port (rule 14)
+    ├── out/persistence/         # persistence adapter, JPA entities (or JdbcClient row records), mappers, Spring Data repositories
+    ├── out/event/               # domain event publisher adapter (rule 14), when the domain emits events
     └── out/<target-context>/    # DomainAdapter calling another bounded context of the application (rule 8)
 ```
 
@@ -84,40 +86,46 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
      services: `@Transactional` (`org.springframework.transaction.annotation`) and method security (`@PreAuthorize`,
      `@Secured`...). **No `@Service` or `@Component`.**
    - **Lombok and JSpecify are allowed in `domain` and `application`** (compile-time annotations only, no runtime
-     framework dependency). JSpecify (`org.jspecify.annotations`) carries the null-safety contract: mark the domain,
-     service and port packages `@NullMarked` in a `package-info.java` and annotate the rare nullable value with `@Nullable`.
+     framework dependency). JSpecify (`org.jspecify.annotations`) carries the null-safety contract: it is recommended to mark the
+     domain, service and port packages `@NullMarked` in a `package-info.java` and annotate the rare nullable value with `@Nullable`.
 2. **One narrow incoming port per use case** (an interface in `port/in`), named as a noun for what it offers
-   (for example `OrderPlacement`, `InvoiceLookup`). Avoid "broad" service interfaces.
+   (for example `OrderPlacement`, `InvoiceLookup`). Avoid "broad" service interfaces. Adapters (controllers
+   included) call the incoming port only, never the class in `application/service`.
 3. **Outgoing ports** (interfaces in `port/out`) are named as a noun for the role they play, for example
    `OrderStore`, `InvoiceFinder`, `InvoiceIssuer`, and are defined by the application, implemented by adapters.
+   An outgoing port returns `Optional` for a value that may be absent, never `null`.
    **Interface names follow the usual Java conventions** ([Baeldung](https://www.baeldung.com/java-interface-naming-conventions)):
    a noun for a polymorphic interface (`List`, `Connection`) or an adjective for a capability (`Comparable`), the
    implementation combining its specialty with the interface name. **Never** a `Port` or `UseCase` suffix, an `I`
    prefix or an `Impl` suffix. Ports are recognized by their package, not by their name.
 4. **Each use case has its own input model** (a command). It validates itself in its constructor.
    Use a Java `record` with a compact constructor. Business rules belong in the domain model, not in the command.
+   **No Bean Validation anywhere** (`@Valid`, `jakarta.validation`, Hibernate Validator): the commands validate themselves.
 5. **Application services** in `application/service` implement the incoming port, orchestrate domain objects and
    outgoing ports, and own the cross-cutting concerns of the use case. The transaction boundary: `@Transactional` goes
    **on the methods, never on the class**, so each use case picks its own transaction (`@Transactional(readOnly = true)`
-   for queries) instead of every public method opening a read-write transaction. Authorization, when needed, goes on
+   for queries, never on a method that saves) instead of every public method opening a read-write transaction. Authorization, when needed, goes on
    the same methods (`@PreAuthorize`). They hold no business rule (that is the domain's job), carry no stereotype
    annotation and are created by `@Bean` methods (rule 11), so they are `public` with a public constructor.
    **Domain services** in `domain/service` are optional: create one only for a domain operation that does not belong
    to a single entity or value object, typically one spanning several aggregates. They are stateless plain Java,
    named after the operation in the ubiquitous language, use only `domain` types, and know nothing of transactions,
    security or ports; an application service calls them.
-6. **Adapters own their models.** Web request/response records and JPA entities are separate from domain classes,
-   with explicit mappers. Choose the mapping strategy per boundary (no mapping, two-way, full, one-way)
+6. **Adapters own their models.** Web request/response records and persistence models (JPA entities or, with `JdbcClient`,
+   row records) are separate from domain classes, with explicit mappers. Choose the mapping strategy per boundary (no mapping, two-way, full, one-way)
    and record any shortcut consciously, for example in an `ARCHITECTURE.md` or an ADR.
 7. **Adapters never depend on each other, carry no stereotype and are package-private.** No `@Component`, `@Service`
-   or `@Repository` on an adapter. Each outgoing adapter package holds its own `@Configuration` class (named
+   or `@Repository` on an adapter, and no `@Transactional` (the boundary is the application service). Each adapter package except the controllers' (`adapter/in/event`, `adapter/out/persistence`, `adapter/out/event`...) holds its own `@Configuration` class (named
    `<Context><Kind>AdapterConfiguration`, for example `OrderPersistenceAdapterConfiguration`) with the `@Bean`
-   methods that create its adapters, injecting the ports and use cases they need. Because the configuration class is
+   methods that create its adapters or listeners, injecting the ports and use cases they need. Because the configuration class is
    in the same package, every adapter class, JPA entity and Spring Data repository can stay package-private.
    **Exception: controllers.** Since Spring Framework 6, MVC only detects handlers annotated with `@Controller` or
    `@RestController` (a type-level `@RequestMapping` is not enough), so a controller keeps `@RestController`, is
    found by component scanning and is not created in a configuration class. It is still package-private and handles
    errors with `@ExceptionHandler` methods in itself (not `@RestControllerAdvice`, which would be a second stereotype).
+   Errors are **RFC 9457 `ProblemDetail`**, never a custom error envelope: not found maps to 404 and
+   `IllegalStateException` to 409 in the controller's handlers, while `spring.mvc.problemdetails.enabled: true` covers
+   the framework's own errors without an advice class.
 8. **Joining two bounded contexts of the application.** The source context defines an outgoing port
    (`application/port/out`, in its own language and types). It is implemented by a `<Target>DomainAdapter` in
    `adapter/out/<target-context>/`, which calls the target context's **incoming port** (a use case interface) directly and
@@ -142,7 +150,7 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
 13. **Rich domain model, immutable value objects.** The domain is **not anemic** (an *anemic domain model* is one whose
     objects only hold data behind getters and setters while the logic lives in services): entities and aggregates carry
     their data *and* the behavior that changes it, and protect their invariants themselves, through factory methods
-    and intention-revealing methods (`Order.place(lines, placedAt)`, `order.cancel()`), never through public setters
+    and intention-revealing methods (`Order.place(lines)`, `order.cancel()`), never through public setters
     that let an application service assemble a valid state. The application service only orchestrates: it loads,
     calls domain behavior, saves. **Value objects** (`OrderId`, `Order.Line`, an amount of money) have no identity, are
     compared by value and are **immutable**: a change produces a new instance. That is why they are Java **`record`s**:
@@ -150,17 +158,34 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
     value cannot exist. A record is only *shallowly* immutable: copy mutable components in the compact constructor
     (`List.copyOf(...)`) and never expose mutable state. Entities have an identity and a lifecycle: they are classes, not
     records, with `private final` fields where possible and no `@Setter` (Lombok's `@Data` and `@Value` are banned anyway).
+    A factory such as `place` enforces the creation rules; `restore` (rebuilding from storage) skips them on purpose,
+    since a stored order may legitimately be in any state.
+14. **Domain events.** A domain event is a plain `record` in `domain` (no Spring). The application service and the domain
+    **never use `ApplicationEventPublisher`**, nor Spring Data's `AbstractAggregateRoot` or `@DomainEvents`: the service calls an outgoing port in
+    `application/port/out` (for example `OrderEvents`), implemented by a package-private adapter in `adapter/out/event/`
+    that uses `ApplicationEventPublisher` and is created by its own `*AdapterConfiguration` (rule 7). Reacting to an event
+    is an incoming adapter in `adapter/in/event/` (a transactional event listener, created by its own
+    `*AdapterConfiguration`) that calls an incoming port. See "Domain events" in the templates.
 
 ## 4. Java 25 guidelines
+
+General Java 25 language rules (records, sealed types, `var`, preview features, null-safety) live in the `java25`
+skill of the `mk-java` plugin. Spring-specific guidance:
 
 - Records for commands, web models, value objects and IDs: they are immutable (rule 13). Entities are classes
   with behavior, not records.
 - Lombok may be used in `domain` and `application` (for example on entities). Declare it as compile-only with the annotation processor configured.
-- JSpecify may be used in `domain` and `application`: `@NullMarked` on packages, `@Nullable` where null is a legitimate value. Add `org.jspecify:jspecify` (version managed by the Spring Boot BOM) as a regular dependency.
-- Sealed interfaces and pattern-matching `switch` for closed domain variants (for example result types).
-- `var` for obvious local types only; keep signatures explicit.
-- Do not enable preview features unless the user asks.
+- JSpecify `@NullMarked` is recommended on the `domain` and `application` packages, through a `package-info.java`
+  (`@Nullable` where null is a legitimate value). Add `org.jspecify:jspecify` (version managed by the Spring Boot BOM) as a regular dependency.
 - Set the Java release to 25 in the build file and use a JDK 25 toolchain.
+- **Constructor injection only**: never `@Autowired` on a field (tests excepted).
+- **Typed configuration**: a group of settings is bound with `@ConfigurationProperties` on a record, not with `@Value`.
+- **Virtual threads**: set `spring.threads.virtual.enabled: true`. Blocking I/O is cheap on Java 25 (`synchronized` no
+  longer pins the carrier thread since JEP 491), so do not size thread pools (the Hikari connection pool still caps database concurrency) and do not declare your own `Executor` bean:
+  Boot 4's auto-configured `applicationTaskExecutor` would back off, and Spring MVC needs that bean. For fire-and-forget
+  work, the `<Context>Configuration` `@Bean` method injects the auto-configured executor into the application service
+  (`@Qualifier("applicationTaskExecutor")`); the service sees only `java.util.concurrent.Executor`. No `@Async` anywhere and no
+  `ThreadPoolTaskExecutor` anywhere. The work runs outside the caller's transaction.
 - Application configuration is YAML: `src/main/resources/application.yaml`, never `application.properties`.
 
 For the Spring Boot version, use the latest stable release that supports Java 25 and confirm it on

@@ -23,10 +23,15 @@ public final class Order {
         }
     }
 
+    public enum Status {
+        PLACED, SHIPPED, CANCELLED
+    }
+
     @EqualsAndHashCode.Include
     private final OrderId id;
     private final List<Line> lines;
     private final Instant placedAt;
+    private Status status;
 
     /** The business rule lives here, not in the command. */
     public static Order place(List<Line> lines, Instant placedAt) {
@@ -35,11 +40,20 @@ public final class Order {
             throw new IllegalArgumentException("An order needs at least one line");
         }
         return new Order(OrderId.newId(), List.copyOf(lines),
-                Preconditions.requireNonNull(placedAt, "placedAt"));
+                Preconditions.requireNonNull(placedAt, "placedAt"), Status.PLACED);
     }
 
     /** Re-creates an existing order, for example when loading it from persistence. */
-    public static Order restore(OrderId id, List<Line> lines, Instant placedAt) {
-        return new Order(id, List.copyOf(lines), placedAt);
+    public static Order restore(OrderId id, List<Line> lines, Instant placedAt, Status status) {
+        return new Order(id, List.copyOf(lines), placedAt,
+                Preconditions.requireNonNull(status, "status"));
+    }
+
+    /** A shipped order can no longer be cancelled. Cancelling a cancelled order changes nothing. */
+    public void cancel() {
+        if (status == Status.SHIPPED) {
+            throw new IllegalStateException("A shipped order cannot be cancelled");
+        }
+        status = Status.CANCELLED;
     }
 }

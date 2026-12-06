@@ -42,6 +42,21 @@ class ArchitectureRulesDetectViolationsTest {
     }
 
     @Test
+    void should_detect_a_violation_when_bean_validation_is_used() {
+        assertViolation(ArchitectureTest.noBeanValidation, VIOLATIONS);
+    }
+
+    @Test
+    void should_detect_a_violation_when_a_field_is_injected() {
+        assertViolation(ArchitectureTest.noFieldInjection, VIOLATIONS);
+    }
+
+    @Test
+    void should_detect_a_violation_when_an_adapter_uses_an_application_service() {
+        assertViolation(ArchitectureTest.adaptersDoNotUseApplicationServices, VIOLATIONS);
+    }
+
+    @Test
     void should_detect_a_violation_when_a_service_uses_an_adapter() {
         assertViolation(ArchitectureTest.servicesDoNotUseAdapters, VIOLATIONS);
         assertViolation(ArchitectureTest.applicationDoesNotDependOnAdapters, VIOLATIONS);

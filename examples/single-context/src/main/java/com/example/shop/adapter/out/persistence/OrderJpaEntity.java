@@ -19,6 +19,8 @@ class OrderJpaEntity {
 
     Instant placedAt;
 
+    String status;
+
     @ElementCollection
     @CollectionTable(name = "order_lines", joinColumns = @JoinColumn(name = "order_id"))
     List<OrderLineEmbeddable> lines;
@@ -26,9 +28,10 @@ class OrderJpaEntity {
     protected OrderJpaEntity() {
     }
 
-    OrderJpaEntity(UUID id, Instant placedAt, List<OrderLineEmbeddable> lines) {
+    OrderJpaEntity(UUID id, Instant placedAt, String status, List<OrderLineEmbeddable> lines) {
         this.id = id;
         this.placedAt = placedAt;
+        this.status = status;
         this.lines = lines;
     }
 }

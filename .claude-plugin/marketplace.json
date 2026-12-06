@@ -8,7 +8,7 @@
     {
       "name": "mk-java",
       "source": "./plugins/mk-java",
-      "description": "Java skills shared by the McKratt plugins: testing rules (use case tests first, Testcontainers, WireMock, failsafe, AssertJ, BDD Mockito)"
+      "description": "Java skills shared by the McKratt plugins: Java 25 language rules (records, sealed types, pattern matching, virtual threads, JSpecify), testing rules (use case tests first, Testcontainers, WireMock, failsafe, AssertJ, BDD Mockito)"
     },
     {
       "name": "mk-spring",

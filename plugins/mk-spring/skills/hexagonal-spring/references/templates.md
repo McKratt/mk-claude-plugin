@@ -22,6 +22,9 @@ package com.example.shop.order.domain;
 import org.jspecify.annotations.NullMarked;
 ```
 
+An outgoing port that may find nothing returns `Optional<T>` for the absent value, never `null` (see `OrderFinder`
+below). `@Nullable` stays for the rare nullable value that is not the result of a lookup.
+
 ## Domain (`order/domain`)
 
 ```java
@@ -48,14 +51,18 @@ import java.util.Objects;
 
 public final class Order {
 
+    public enum Status { PLACED, SHIPPED, CANCELLED }
+
     public record Line(String sku, int quantity) {}
 
     private final OrderId id;
     private final List<Line> lines;
+    private Status status;
 
-    private Order(OrderId id, List<Line> lines) {
+    private Order(OrderId id, List<Line> lines, Status status) {
         this.id = id;
         this.lines = List.copyOf(lines);
+        this.status = status;
     }
 
     /** Business rule lives here, not in the command. */
@@ -64,16 +71,25 @@ public final class Order {
         if (lines.isEmpty()) {
             throw new IllegalArgumentException("An order needs at least one line");
         }
-        return new Order(OrderId.newId(), lines);
+        return new Order(OrderId.newId(), lines, Status.PLACED);
     }
 
     /** Re-creates an existing order, for example when loading from persistence. */
-    public static Order restore(OrderId id, List<Line> lines) {
-        return new Order(id, lines);
+    public static Order restore(OrderId id, List<Line> lines, Status status) {
+        return new Order(id, lines, Objects.requireNonNull(status, "status must not be null"));
+    }
+
+    /** A shipped order can no longer be cancelled. Cancelling a cancelled order changes nothing. */
+    public void cancel() {
+        if (status == Status.SHIPPED) {
+            throw new IllegalStateException("A shipped order cannot be cancelled");
+        }
+        status = Status.CANCELLED;
     }
 
     public OrderId id() { return id; }
     public List<Line> lines() { return lines; }
+    public Status status() { return status; }
 }
 ```
 
@@ -96,12 +112,15 @@ public final class LoyaltyDiscount {
 
     /** @return the discount in percent: 5 for a customer with at least 10 previous orders, else 0 */
     public int percentFor(Order order, Customer customer) {
-        return customer.previousOrderCount() >= 10 && !order.getLines().isEmpty() ? 5 : 0;
+        return customer.previousOrderCount() >= 10 && !order.lines().isEmpty() ? 5 : 0;
     }
 }
 ```
 
-## Incoming port and command (`order/application/port/in`)
+## Incoming ports and commands (`order/application/port/in`)
+
+One narrow port per use case: `OrderPlacement` creates, `OrderCancellation` changes the state of an existing order,
+`OrderLookup` answers a query.
 
 ```java
 package com.example.shop.order.application.port.in;
@@ -110,6 +129,67 @@ import com.example.shop.order.domain.OrderId;
 
 public interface OrderPlacement {
     OrderId placeOrder(PlaceOrderCommand command);
+}
+```
+
+```java
+package com.example.shop.order.application.port.in;
+
+public interface OrderCancellation {
+    /** @throws OrderNotFoundException when the order does not exist */
+    void cancelOrder(CancelOrderCommand command);
+}
+```
+
+```java
+package com.example.shop.order.application.port.in;
+
+import com.example.shop.order.domain.Order;
+
+public interface OrderLookup {
+    /** @throws OrderNotFoundException when the order does not exist */
+    Order findOrder(FindOrderQuery query);
+}
+```
+
+```java
+package com.example.shop.order.application.port.in;
+
+import com.example.shop.order.domain.OrderId;
+import java.util.Objects;
+
+public record CancelOrderCommand(OrderId orderId) {
+    public CancelOrderCommand {
+        Objects.requireNonNull(orderId, "orderId must not be null");
+    }
+}
+```
+
+```java
+package com.example.shop.order.application.port.in;
+
+import com.example.shop.order.domain.OrderId;
+import java.util.Objects;
+
+public record FindOrderQuery(OrderId orderId) {
+    public FindOrderQuery {
+        Objects.requireNonNull(orderId, "orderId must not be null");
+    }
+}
+```
+
+`OrderNotFoundException` is the application's way to say "no such order". It sits next to the incoming ports that
+throw it, so the web adapter can catch it without touching a service.
+
+```java
+package com.example.shop.order.application.port.in;
+
+import com.example.shop.order.domain.OrderId;
+
+public class OrderNotFoundException extends RuntimeException {
+    public OrderNotFoundException(OrderId orderId) {
+        super("Order " + orderId.value() + " not found");
+    }
 }
 ```
 
@@ -153,6 +233,19 @@ public interface OrderStore {
 }
 ```
 
+```java
+package com.example.shop.order.application.port.out;
+
+import com.example.shop.order.domain.Order;
+import com.example.shop.order.domain.OrderId;
+import java.util.Optional;
+
+public interface OrderFinder {
+    /** An absent order is an empty Optional, never null. */
+    Optional<Order> findById(OrderId id);
+}
+```
+
 ## Application service (`order/application/service`)
 
 ```java
@@ -189,6 +282,68 @@ public class PlaceOrderService implements OrderPlacement {
 }
 ```
 
+State change: load, call the domain behavior, save. The business rule (no cancelling once shipped) stays in `Order`.
+
+```java
+package com.example.shop.order.application.service;
+
+import com.example.shop.order.application.port.in.CancelOrderCommand;
+import com.example.shop.order.application.port.in.OrderCancellation;
+import com.example.shop.order.application.port.in.OrderNotFoundException;
+import com.example.shop.order.application.port.out.OrderFinder;
+import com.example.shop.order.application.port.out.OrderStore;
+import org.springframework.transaction.annotation.Transactional;
+
+public class CancelOrderService implements OrderCancellation {
+
+    private final OrderFinder orderFinder;
+    private final OrderStore orderStore;
+
+    public CancelOrderService(OrderFinder orderFinder, OrderStore orderStore) {
+        this.orderFinder = orderFinder;
+        this.orderStore = orderStore;
+    }
+
+    @Override
+    @Transactional
+    public void cancelOrder(CancelOrderCommand command) {
+        var order = orderFinder.findById(command.orderId())
+                .orElseThrow(() -> new OrderNotFoundException(command.orderId()));
+        order.cancel();
+        orderStore.save(order);
+    }
+}
+```
+
+Query: a read-only transaction on the method.
+
+```java
+package com.example.shop.order.application.service;
+
+import com.example.shop.order.application.port.in.FindOrderQuery;
+import com.example.shop.order.application.port.in.OrderLookup;
+import com.example.shop.order.application.port.in.OrderNotFoundException;
+import com.example.shop.order.application.port.out.OrderFinder;
+import com.example.shop.order.domain.Order;
+import org.springframework.transaction.annotation.Transactional;
+
+public class FindOrderService implements OrderLookup {
+
+    private final OrderFinder orderFinder;
+
+    public FindOrderService(OrderFinder orderFinder) {
+        this.orderFinder = orderFinder;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Order findOrder(FindOrderQuery query) {
+        return orderFinder.findById(query.orderId())
+                .orElseThrow(() -> new OrderNotFoundException(query.orderId()));
+    }
+}
+```
+
 ## Wiring of the bounded context (`configuration/OrderConfiguration`)
 
 Application services carry no stereotype annotation, so each one is declared with a `@Bean` method, in the file of
@@ -197,9 +352,14 @@ its bounded context in the single `configuration` package.
 ```java
 package com.example.shop.configuration;
 
-import com.example.shop.order.application.service.PlaceOrderService;
+import com.example.shop.order.application.port.in.OrderCancellation;
+import com.example.shop.order.application.port.in.OrderLookup;
 import com.example.shop.order.application.port.in.OrderPlacement;
+import com.example.shop.order.application.port.out.OrderFinder;
 import com.example.shop.order.application.port.out.OrderStore;
+import com.example.shop.order.application.service.CancelOrderService;
+import com.example.shop.order.application.service.FindOrderService;
+import com.example.shop.order.application.service.PlaceOrderService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -210,6 +370,16 @@ class OrderConfiguration {
     OrderPlacement orderPlacement(OrderStore orderStore) {
         return new PlaceOrderService(orderStore);
     }
+
+    @Bean
+    OrderCancellation orderCancellation(OrderFinder orderFinder, OrderStore orderStore) {
+        return new CancelOrderService(orderFinder, orderStore);
+    }
+
+    @Bean
+    OrderLookup orderLookup(OrderFinder orderFinder) {
+        return new FindOrderService(orderFinder);
+    }
 }
 ```
 
@@ -218,8 +388,15 @@ class OrderConfiguration {
 ```java
 package com.example.shop.order.adapter.in.web;
 
-import com.example.shop.order.application.port.in.PlaceOrderCommand;
+import com.example.shop.order.application.port.in.CancelOrderCommand;
+import com.example.shop.order.application.port.in.FindOrderQuery;
+import com.example.shop.order.application.port.in.OrderCancellation;
+import com.example.shop.order.application.port.in.OrderLookup;
+import com.example.shop.order.application.port.in.OrderNotFoundException;
 import com.example.shop.order.application.port.in.OrderPlacement;
+import com.example.shop.order.application.port.in.PlaceOrderCommand;
+import com.example.shop.order.domain.Order;
+import com.example.shop.order.domain.OrderId;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -229,7 +406,7 @@ import org.springframework.web.bind.annotation.*;
 // The one stereotype allowed on an adapter: Spring MVC only detects @Controller / @RestController handlers.
 @RestController
 @RequestMapping("/orders")
-class PlaceOrderController {
+class OrderController {
 
     record Request(List<Line> lines) {
         record Line(String sku, int quantity) {}
@@ -237,10 +414,16 @@ class PlaceOrderController {
 
     record Response(UUID id) {}
 
-    private final OrderPlacement orderPlacement;
+    record OrderResponse(UUID id, String status, List<Request.Line> lines) {}
 
-    PlaceOrderController(OrderPlacement orderPlacement) {
+    private final OrderPlacement orderPlacement;
+    private final OrderCancellation orderCancellation;
+    private final OrderLookup orderLookup;
+
+    OrderController(OrderPlacement orderPlacement, OrderCancellation orderCancellation, OrderLookup orderLookup) {
         this.orderPlacement = orderPlacement;
+        this.orderCancellation = orderCancellation;
+        this.orderLookup = orderLookup;
     }
 
     @PostMapping
@@ -253,15 +436,47 @@ class PlaceOrderController {
         return new Response(orderPlacement.placeOrder(command).value());
     }
 
+    @GetMapping("/{id}")
+    OrderResponse find(@PathVariable("id") UUID id) {
+        return toResponse(orderLookup.findOrder(new FindOrderQuery(new OrderId(id))));
+    }
+
+    @PostMapping("/{id}/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void cancel(@PathVariable("id") UUID id) {
+        orderCancellation.cancelOrder(new CancelOrderCommand(new OrderId(id)));
+    }
+
+    private static OrderResponse toResponse(Order order) {
+        var lines = order.lines().stream()
+                .map(l -> new Request.Line(l.sku(), l.quantity()))
+                .toList();
+        return new OrderResponse(order.id().value(), order.status().name(), lines);
+    }
+
     /** Self-validating commands throw IllegalArgumentException: answer HTTP 400. */
     @ExceptionHandler(IllegalArgumentException.class)
     ProblemDetail badRequest(IllegalArgumentException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
+
+    /** The use case found no such order: HTTP 404. */
+    @ExceptionHandler(OrderNotFoundException.class)
+    ProblemDetail notFound(OrderNotFoundException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
+    }
+
+    /** The domain refuses the state change, for example cancelling a shipped order: HTTP 409. */
+    @ExceptionHandler(IllegalStateException.class)
+    ProblemDetail conflict(IllegalStateException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+    }
 }
 ```
 
 Keep error mapping as `@ExceptionHandler` methods in the controller: `@RestControllerAdvice` would be a second stereotype.
+`spring.mvc.problemdetails.enabled: true` (see `application.yaml` below) makes Spring's own errors (malformed JSON,
+unsupported media type...) answer RFC 9457 `ProblemDetail` bodies too, like the handlers above.
 
 ## Persistence adapter (`order/adapter/out/persistence`)
 
@@ -279,14 +494,17 @@ class OrderJpaEntity {
     @Id
     UUID id;
 
+    String status;
+
     @ElementCollection
     @CollectionTable(name = "order_lines", joinColumns = @JoinColumn(name = "order_id"))
     List<OrderLineEmbeddable> lines;
 
     protected OrderJpaEntity() {}
 
-    OrderJpaEntity(UUID id, List<OrderLineEmbeddable> lines) {
+    OrderJpaEntity(UUID id, String status, List<OrderLineEmbeddable> lines) {
         this.id = id;
+        this.status = status;
         this.lines = lines;
     }
 }
@@ -323,9 +541,13 @@ interface SpringDataOrderRepository extends JpaRepository<OrderJpaEntity, UUID> 
 ```java
 package com.example.shop.order.adapter.out.persistence;
 
+import com.example.shop.order.application.port.out.OrderFinder;
 import com.example.shop.order.application.port.out.OrderStore;
 import com.example.shop.order.domain.Order;
-class OrderPersistenceAdapter implements OrderStore {
+import com.example.shop.order.domain.OrderId;
+import java.util.Optional;
+
+class OrderPersistenceAdapter implements OrderStore, OrderFinder {
 
     private final SpringDataOrderRepository repository;
 
@@ -338,11 +560,23 @@ class OrderPersistenceAdapter implements OrderStore {
         repository.save(toEntity(order));
     }
 
+    @Override
+    public Optional<Order> findById(OrderId id) {
+        return repository.findById(id.value()).map(OrderPersistenceAdapter::toDomain);
+    }
+
     private static OrderJpaEntity toEntity(Order order) {
         var lines = order.lines().stream()
                 .map(l -> new OrderLineEmbeddable(l.sku(), l.quantity()))
                 .toList();
-        return new OrderJpaEntity(order.id().value(), lines);
+        return new OrderJpaEntity(order.id().value(), order.status().name(), lines);
+    }
+
+    private static Order toDomain(OrderJpaEntity entity) {
+        var lines = entity.lines.stream()
+                .map(l -> new Order.Line(l.sku, l.quantity))
+                .toList();
+        return Order.restore(new OrderId(entity.id), lines, Order.Status.valueOf(entity.status));
     }
 }
 ```
@@ -350,24 +584,298 @@ class OrderPersistenceAdapter implements OrderStore {
 ```java
 package com.example.shop.order.adapter.out.persistence;
 
-import com.example.shop.order.application.port.out.OrderStore;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 class OrderPersistenceAdapterConfiguration {
 
+    // One adapter implements two outgoing ports (OrderStore and OrderFinder): declare the bean with the adapter
+    // type, Spring injects it wherever either port is needed.
     @Bean
-    OrderStore orderStore(SpringDataOrderRepository repository) {
+    OrderPersistenceAdapter orderPersistenceAdapter(SpringDataOrderRepository repository) {
         return new OrderPersistenceAdapter(repository);
     }
 }
 ```
 
+The adapter loads the aggregate inside the transaction opened by the application service, so the lazy `lines`
+collection is read before the transaction ends (`spring.jpa.open-in-view: false`).
+
 JPA entities and Spring Data repositories are not stereotype beans: Spring Boot finds them by scanning from the
 `@SpringBootApplication` package, so they stay package-private as well.
 
 Move mapping into a dedicated `OrderMapper` class once it grows (add `toDomain` for load ports).
+
+## Persistence adapter with JdbcClient (alternative to the JPA adapter, *not in the examples*)
+
+JPA stays the default. Pick `JdbcClient` (Spring Framework 6.1+) when the schema is simple, you want explicit SQL and
+no entity lifecycle. Replace `spring-boot-starter-data-jpa` with `spring-boot-starter-jdbc` (and the JPA test starter
+with `spring-boot-starter-jdbc-test`): Spring Boot then auto-configures a `JdbcClient` bean. There is no `@Entity`, no
+Spring Data repository and no `ddl-auto`: the schema comes from a migration tool, here the SQL it holds. In Spring
+Boot 4 the migration tools have their own starters: `spring-boot-starter-flyway`, plus
+`org.flywaydb:flyway-database-postgresql` for PostgreSQL (the version is managed by the Boot BOM), with the script
+named `src/main/resources/db/migration/V1__orders.sql`; or `spring-boot-starter-liquibase` for Liquibase.
+
+```sql
+create table orders (
+    id     uuid primary key,
+    status varchar(20) not null
+);
+create table order_lines (
+    order_id uuid not null references orders (id) on delete cascade,
+    line_no  int  not null,
+    sku      varchar(64) not null,
+    quantity int  not null,
+    primary key (order_id, line_no)
+);
+```
+
+The row records are the table shapes, owned by the adapter and package-private. `JdbcClient.query(Class)` maps a
+record by its component names, with `snake_case` columns matched to `camelCase` components (`order_id` to
+`orderId`).
+
+```java
+package com.example.shop.order.adapter.out.persistence;
+
+import com.example.shop.order.application.port.out.OrderFinder;
+import com.example.shop.order.application.port.out.OrderStore;
+import com.example.shop.order.domain.Order;
+import com.example.shop.order.domain.OrderId;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+class OrderPersistenceAdapter implements OrderStore, OrderFinder {
+
+    record OrderRow(UUID id, String status) {}
+
+    record OrderLineRow(UUID orderId, int lineNo, String sku, int quantity) {}
+
+    private final JdbcClient jdbcClient;
+
+    OrderPersistenceAdapter(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    /** No @Transactional here: the application service method owns the transaction this runs in. */
+    @Override
+    public void save(Order order) {
+        var row = toRow(order);
+        // PostgreSQL-specific upsert (INSERT ... ON CONFLICT). Other databases have their own form (MERGE, ...).
+        jdbcClient.sql("""
+                        insert into orders (id, status) values (:id, :status)
+                        on conflict (id) do update set status = excluded.status
+                        """)
+                .param("id", row.id())
+                .param("status", row.status())
+                .update();
+        // The lines are a value collection of the aggregate: replace them as a whole.
+        jdbcClient.sql("delete from order_lines where order_id = :id")
+                .param("id", row.id())
+                .update();
+        for (var line : toLineRows(order)) {
+            jdbcClient.sql("""
+                            insert into order_lines (order_id, line_no, sku, quantity)
+                            values (:orderId, :lineNo, :sku, :quantity)
+                            """)
+                    .param("orderId", line.orderId())
+                    .param("lineNo", line.lineNo())
+                    .param("sku", line.sku())
+                    .param("quantity", line.quantity())
+                    .update();
+        }
+    }
+
+    @Override
+    public Optional<Order> findById(OrderId id) {
+        return jdbcClient.sql("select id, status from orders where id = :id")
+                .param("id", id.value())
+                .query(OrderRow.class)
+                .optional()
+                .map(row -> toDomain(row, loadLines(row.id())));
+    }
+
+    /** One query for all the lines of the order: never one query per line. */
+    private List<OrderLineRow> loadLines(UUID orderId) {
+        return jdbcClient.sql("""
+                        select order_id, line_no, sku, quantity from order_lines
+                        where order_id = :orderId order by line_no
+                        """)
+                .param("orderId", orderId)
+                .query(OrderLineRow.class)
+                .list();
+    }
+
+    private static OrderRow toRow(Order order) {
+        return new OrderRow(order.id().value(), order.status().name());
+    }
+
+    private static List<OrderLineRow> toLineRows(Order order) {
+        var lines = order.lines();
+        return IntStream.range(0, lines.size())
+                .mapToObj(i -> new OrderLineRow(order.id().value(), i, lines.get(i).sku(), lines.get(i).quantity()))
+                .toList();
+    }
+
+    private static Order toDomain(OrderRow row, List<OrderLineRow> lineRows) {
+        var lines = lineRows.stream()
+                .map(l -> new Order.Line(l.sku(), l.quantity()))
+                .toList();
+        return Order.restore(new OrderId(row.id()), lines, Order.Status.valueOf(row.status()));
+    }
+}
+```
+
+```java
+package com.example.shop.order.adapter.out.persistence;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+@Configuration(proxyBeanMethods = false)
+class OrderPersistenceAdapterConfiguration {
+
+    @Bean
+    OrderPersistenceAdapter orderPersistenceAdapter(JdbcClient jdbcClient) {
+        return new OrderPersistenceAdapter(jdbcClient);
+    }
+}
+```
+
+Rules that do not change: `@Transactional` stays on the application service methods, never on the adapter, and the
+use case integration tests are the same (they clean `order_lines` then `orders`). A load port that returns many orders
+reads all their lines with a single `where order_id in (:ids)` query and groups the rows in memory, again avoiding
+one query per order.
+
+## Domain events through an outgoing port (*not in the examples*)
+
+The application service announces what happened through an outgoing port named for its role, `OrderEvents`, defined
+by the application. The event is a plain record in the domain: no Spring, no framework base class. The application
+and the domain never import `ApplicationEventPublisher`: only the adapter does.
+
+```java
+// order/domain/OrderCancelled.java
+package com.example.shop.order.domain;
+
+public record OrderCancelled(OrderId orderId) {}
+```
+
+```java
+// order/application/port/out/OrderEvents.java
+package com.example.shop.order.application.port.out;
+
+import com.example.shop.order.domain.OrderCancelled;
+
+public interface OrderEvents {
+    void publish(OrderCancelled event);
+}
+```
+
+`CancelOrderService` takes the port and publishes after saving (its `@Bean` method in `OrderConfiguration` and its unit
+test get the extra `OrderEvents` argument and mock):
+
+```java
+@Override
+@Transactional
+public void cancelOrder(CancelOrderCommand command) {
+    var order = orderFinder.findById(command.orderId())
+            .orElseThrow(() -> new OrderNotFoundException(command.orderId()));
+    if (order.status() == Order.Status.CANCELLED) {
+        return;   // already cancelled: nothing changes, so nothing is saved and no event is published
+    }
+    order.cancel();
+    orderStore.save(order);
+    orderEvents.publish(new OrderCancelled(order.id()));
+}
+```
+
+`Order.cancel()` stays idempotent as in the rest of the templates, so the service checks the status first and a repeated
+cancellation does not emit a duplicate event. (The examples have no events: their `cancelOrder` always saves.)
+
+The adapter lives in `order/adapter/out/event`, package-private, created in its own `*AdapterConfiguration` like every
+adapter:
+
+```java
+package com.example.shop.order.adapter.out.event;
+
+import com.example.shop.order.application.port.out.OrderEvents;
+import com.example.shop.order.domain.OrderCancelled;
+import org.springframework.context.ApplicationEventPublisher;
+
+class OrderSpringEventAdapter implements OrderEvents {
+
+    private final ApplicationEventPublisher publisher;
+
+    OrderSpringEventAdapter(ApplicationEventPublisher publisher) {
+        this.publisher = publisher;
+    }
+
+    @Override
+    public void publish(OrderCancelled event) {
+        publisher.publishEvent(event);
+    }
+}
+```
+
+```java
+package com.example.shop.order.adapter.out.event;
+
+import com.example.shop.order.application.port.out.OrderEvents;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration(proxyBeanMethods = false)
+class OrderEventAdapterConfiguration {
+
+    @Bean
+    OrderEvents orderEvents(ApplicationEventPublisher publisher) {
+        return new OrderSpringEventAdapter(publisher);
+    }
+}
+```
+
+A plain `@EventListener` runs immediately, inside the publishing transaction: it sees uncommitted state, and its side
+effects (an email sent, a call made) stay even if the transaction later rolls back. When a listener must only react to committed state, bind it to the commit
+with `@TransactionalEventListener(phase = AFTER_COMMIT)` (`AFTER_COMMIT` is the default phase). A listener is itself an
+adapter (for example `adapter/in/event`, package-private, calling an incoming port of its own context, created by a
+`@Bean` method in its `*AdapterConfiguration`; Spring registers its listener methods like those of any bean):
+
+```java
+package com.example.shop.order.adapter.in.event;
+
+import com.example.shop.order.application.port.in.NotificationSending;
+import com.example.shop.order.application.port.in.SendCancellationNoticeCommand;
+import com.example.shop.order.domain.OrderCancelled;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+// NotificationSending and its command are a hypothetical use case of the same context.
+class OrderCancelledListener {
+
+    private final NotificationSending notificationSending;   // an incoming port
+
+    OrderCancelledListener(NotificationSending notificationSending) {
+        this.notificationSending = notificationSending;
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    void on(OrderCancelled event) {
+        notificationSending.sendCancellationNotice(new SendCancellationNoticeCommand(event.orderId()));
+    }
+}
+```
+
+Two traps of `AFTER_COMMIT`: the event is dropped silently when it is published outside a transaction (set
+`fallbackExecution = true` to run it anyway), and the transaction has committed but its resources can still be bound
+to the thread, so a use case that writes data from the listener needs its own new transaction
+(`@Transactional(propagation = Propagation.REQUIRES_NEW)` on that service method). Events between two bounded contexts
+are out of scope here: the consumer would depend on the other context's event type, which rule 8 forbids outside a
+`DomainAdapter`.
 
 ## Joining two bounded contexts of the application (`DomainAdapter`)
 
@@ -511,17 +1019,38 @@ class ShippingRestAdapter implements ShipmentRequester {
 package com.example.shop.order.adapter.out.shipping;
 
 import com.example.shop.order.application.port.out.ShipmentRequester;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
 
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(ShippingProperties.class)
 class OrderShippingRestAdapterConfiguration {
 
     @Bean
-    ShipmentRequester shipmentRequester(RestClient.Builder builder, @Value("${shipping.base-url}") String baseUrl) {
-        return new ShippingRestAdapter(builder.baseUrl(baseUrl).build());
+    ShipmentRequester shipmentRequester(RestClient.Builder builder, ShippingProperties properties) {
+        return new ShippingRestAdapter(builder.baseUrl(properties.baseUrl()).build());
+    }
+}
+```
+
+The settings of the target API are a typed record bound from the `shipping` prefix, owned by the adapter, not
+`@Value` strings scattered in configuration classes. It stays package-private like the rest of the adapter package
+(Spring Boot binds a package-private record through its canonical constructor).
+
+```java
+package com.example.shop.order.adapter.out.shipping;
+
+import java.net.URI;
+import java.util.Objects;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+@ConfigurationProperties(prefix = "shipping")
+record ShippingProperties(URI baseUrl) {
+
+    ShippingProperties {
+        Objects.requireNonNull(baseUrl, "shipping.base-url must be set");
     }
 }
 ```
@@ -560,6 +1089,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.library.GeneralCodingRules;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Controller;
@@ -579,6 +1109,13 @@ class ArchitectureTest {
             .that().resideInAnyPackage("..domain..", "..application..")
             .should().dependOnClassesThat().resideInAnyPackage(ORM_AND_JSON);
 
+    // Bean Validation annotations (@NotNull, @Size...) are not used anywhere: self-validating commands, value objects
+    // and entities check their own invariants in their constructors.
+    @ArchTest
+    static final ArchRule noBeanValidation = noClasses()
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "jakarta.validation..", "javax.validation..", "org.hibernate.validator..");
+
     // The domain (entities, value objects, optional domain services in domain.service) is plain Java:
     // no Spring at all, not even @Transactional, which belongs to the application services.
     @ArchTest
@@ -586,6 +1123,10 @@ class ArchitectureTest {
             .that().resideInAPackage("..domain..")
             .should().dependOnClassesThat().resideInAnyPackage(
                     "..application..", "..adapter..", "org.springframework..");
+
+    // Constructor injection only: no @Autowired, @Value, @Inject or @Resource on a field (test classes are not analyzed).
+    @ArchTest
+    static final ArchRule noFieldInjection = GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
 
     @ArchTest
     static final ArchRule servicesDoNotUseAdapters = noClasses()
@@ -638,6 +1179,7 @@ class ArchitectureTest {
     static final ArchRule portsAreInterfaces = classes()
             .that().resideInAPackage("..application.port..")
             .and().areNotAssignableTo(Record.class)
+            .and().areNotAssignableTo(Throwable.class)   // OrderNotFoundException sits next to the incoming ports
             .should().beInterfaces();
 
     // https://www.baeldung.com/java-interface-naming-conventions: noun or adjective, no "I" prefix, no "Impl" suffix.
@@ -656,6 +1198,12 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule nobodyDependsOnConfigurationClasses = noClasses()
             .should().dependOnClassesThat().areAnnotatedWith(Configuration.class);
+
+    // An adapter reaches the application only through its ports, never through a service class.
+    @ArchTest
+    static final ArchRule adaptersDoNotUseApplicationServices = noClasses()
+            .that().resideInAPackage("..adapter..")
+            .should().dependOnClassesThat().resideInAPackage("..application.service..");
 
     @ArchTest
     static final ArchRule inboundAdaptersDoNotUseOutboundAdapters = noClasses()
@@ -717,7 +1265,12 @@ class ClockConfiguration {
 Place other general `@Configuration` classes here (web, security, serialization), next to the one file per bounded
 context (`OrderConfiguration`, `BillingConfiguration`).
 
-## Graceful shutdown (`application.yaml`)
+## application.yaml: graceful shutdown, virtual threads, problem details
+
+`spring.threads.virtual.enabled: true` runs request handling on virtual threads: the blocking style of the adapters
+(JDBC, `RestClient`) then scales without a reactive stack.
+`spring.mvc.problemdetails.enabled: true` turns Spring MVC's own errors into RFC 9457 `ProblemDetail` responses,
+consistent with the `@ExceptionHandler` methods of the controller.
 
 Graceful is already the Spring Boot 4 default: state it anyway, with its timeout (30s, Spring's default, applied per
 shutdown phase). Keep the platform's termination grace period above it: in Kubernetes, the Pod field
@@ -733,6 +1286,12 @@ server:
   shutdown: graceful
 
 spring:
+  threads:
+    virtual:
+      enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
   lifecycle:
     timeout-per-shutdown-phase: 30s
 ```
@@ -874,7 +1433,115 @@ class PlaceOrderIT {
 }
 ```
 
-See, in the McKratt/mk-claude-plugin repository, `examples/single-context` (WireMock) and `examples/multi-context` (two contexts through one HTTP call) in the plugin repository for complete, CI-validated versions.
+The state change and the query each get their own `*IT`, through the same real entry point. Cover 204 and the stored
+status, 409 for an order that is already shipped (put it in that state with a SQL update, since the example has no
+shipping flow) and 404 for an unknown order. Assert the `ProblemDetail` body of the errors, not only the status.
+
+```java
+package com.example.shop;
+
+@IntegrationTest
+@EnableWireMock(@ConfigureWireMock(name = "shipping", baseUrlProperties = "shipping.base-url"))
+class CancelOrderIT {
+
+    record Created(UUID id) {}
+
+    @InjectWireMock("shipping")
+    WireMockServer shipping;
+
+    @Autowired
+    RestTestClient client;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
+    @BeforeEach
+    void clean_database_and_stub_shipping() {
+        jdbcTemplate.execute("delete from order_lines");
+        jdbcTemplate.execute("delete from orders");
+        shipping.stubFor(WireMock.post(urlEqualTo("/shipments")).willReturn(aResponse().withStatus(202)));
+    }
+
+    @Test
+    void should_cancel_the_order_when_it_is_not_shipped() {
+        var orderId = placeOrder();
+
+        client.post().uri("/orders/{id}/cancel", orderId).exchange().expectStatus().isNoContent();
+
+        assertThat(statusOf(orderId)).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void should_answer_a_409_problem_detail_when_the_order_is_already_shipped() {
+        var orderId = placeOrder();
+        jdbcTemplate.update("update orders set status = 'SHIPPED' where id = ?::uuid", orderId.toString());
+
+        client.post().uri("/orders/{id}/cancel", orderId).exchange()
+                .expectStatus().isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.status").isEqualTo(409)
+                .jsonPath("$.detail").isEqualTo("A shipped order cannot be cancelled");
+        assertThat(statusOf(orderId)).isEqualTo("SHIPPED");
+    }
+
+    @Test
+    void should_answer_a_404_problem_detail_when_the_order_does_not_exist() {
+        client.post().uri("/orders/{id}/cancel", "00000000-0000-0000-0000-000000000000").exchange()
+                .expectStatus().isNotFound()
+                .expectBody()
+                .jsonPath("$.status").isEqualTo(404)
+                .jsonPath("$.detail").isEqualTo("Order 00000000-0000-0000-0000-000000000000 not found");
+    }
+
+    private UUID placeOrder() {
+        var created = client.post().uri("/orders").contentType(MediaType.APPLICATION_JSON)
+                .body("{\"lines\":[{\"sku\":\"SKU-1\",\"quantity\":2}]}")
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody(Created.class).returnResult().getResponseBody();
+        return created.id();
+    }
+
+    private String statusOf(UUID orderId) {
+        return jdbcTemplate.queryForObject("select status from orders where id = ?::uuid", String.class,
+                orderId.toString());
+    }
+}
+```
+
+```java
+package com.example.shop;
+
+@IntegrationTest
+@EnableWireMock(@ConfigureWireMock(name = "shipping", baseUrlProperties = "shipping.base-url"))
+class FindOrderIT {
+
+    // Same Created record, WireMock stub, @BeforeEach cleanup and placeOrder() helper as CancelOrderIT.
+
+    @Test
+    void should_return_the_order_when_it_exists() {
+        var orderId = placeOrder();
+
+        client.get().uri("/orders/{id}", orderId).exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.id").isEqualTo(orderId.toString())
+                .jsonPath("$.status").isEqualTo("PLACED")
+                .jsonPath("$.lines[0].sku").isEqualTo("SKU-1");
+    }
+
+    @Test
+    void should_answer_a_404_problem_detail_when_the_order_does_not_exist() {
+        client.get().uri("/orders/{id}", "00000000-0000-0000-0000-000000000000").exchange()
+                .expectStatus().isNotFound()
+                .expectBody()
+                .jsonPath("$.status").isEqualTo(404)
+                .jsonPath("$.detail").isEqualTo("Order 00000000-0000-0000-0000-000000000000 not found");
+    }
+}
+```
+
+The runnable, CI-validated versions are `examples/single-context` (WireMock) and `examples/multi-context` (two contexts through one HTTP call) in the McKratt/mk-claude-plugin repository. They differ from these templates only by simplifications made here: no `Clock`/`placedAt` on `Order`, plain Java instead of Lombok accessors and `common.Preconditions`, and `Order.restore(id, lines, status)` without `placedAt`.
 
 ## Test examples
 
@@ -912,6 +1579,95 @@ class PlaceOrderServiceTest {
         service.placeOrder(new PlaceOrderCommand(List.of(new PlaceOrderCommand.Line("SKU-1", 2))));
 
         then(orderStore).should().save(any(Order.class));
+    }
+}
+```
+
+Service test for the state change and the missing order:
+
+```java
+package com.example.shop.order.application.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.never;
+import static org.mockito.BDDMockito.then;
+
+import com.example.shop.order.application.port.in.CancelOrderCommand;
+import com.example.shop.order.application.port.in.OrderNotFoundException;
+import com.example.shop.order.application.port.out.OrderFinder;
+import com.example.shop.order.application.port.out.OrderStore;
+import com.example.shop.order.domain.Order;
+import com.example.shop.order.domain.OrderId;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class CancelOrderServiceTest {
+
+    @Mock
+    private OrderFinder orderFinder;
+
+    @Mock
+    private OrderStore orderStore;
+
+    @InjectMocks
+    private CancelOrderService service;
+
+    @Test
+    void should_save_the_cancelled_order_when_the_order_exists() {
+        // Arrange
+        var order = Order.place(List.of(new Order.Line("SKU-1", 1)));
+        given(orderFinder.findById(order.id())).willReturn(Optional.of(order));
+
+        // Act
+        service.cancelOrder(new CancelOrderCommand(order.id()));
+
+        // Assert
+        assertThat(order.status()).isEqualTo(Order.Status.CANCELLED);
+        then(orderStore).should().save(order);
+    }
+
+    @Test
+    void should_throw_not_found_and_save_nothing_when_the_order_does_not_exist() {
+        // Arrange
+        var id = OrderId.newId();
+        given(orderFinder.findById(id)).willReturn(Optional.empty());
+
+        // Act and assert
+        assertThatThrownBy(() -> service.cancelOrder(new CancelOrderCommand(id)))
+                .isInstanceOf(OrderNotFoundException.class);
+        then(orderStore).should(never()).save(any(Order.class));
+    }
+}
+```
+
+Domain test for the rule (no Spring, no mock):
+
+```java
+package com.example.shop.order.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class OrderTest {
+
+    @Test
+    void should_refuse_to_cancel_when_the_order_is_already_shipped() {
+        var order = Order.restore(OrderId.newId(), List.of(new Order.Line("SKU-1", 1)), Order.Status.SHIPPED);
+
+        assertThatThrownBy(order::cancel).isInstanceOf(IllegalStateException.class);
+        assertThat(order.status()).isEqualTo(Order.Status.SHIPPED);
     }
 }
 ```

@@ -25,20 +25,29 @@ You never modify files.
      violations; `@Transactional` on a service class is a violation too, it belongs on methods, with
      `readOnly = true` for queries;
    - an `application` class importing an `adapter` class;
+   - `ApplicationEventPublisher`, or Spring Data's `AbstractAggregateRoot` / `@DomainEvents`, in `domain` or `application`:
+     events go through an outgoing port, implemented by an adapter in `adapter/out/event/`;
+   - an adapter (a controller included) importing a class of `application/service`: adapters call the incoming port only;
    - `common` importing `domain`, `application`, an adapter or a configuration class.
    Lombok and JSpecify (`org.jspecify..`) are explicitly allowed in `domain` and `application` and are not findings.
+   JSpecify `@NullMarked` (in a `package-info.java`) is recommended on those packages: its absence is an observation,
+   not a violation.
    The second edition's layout (`application/domain/model`, `application/domain/service`) is an observation: the skill
    uses the first edition's `domain` and `application/service`.
 2. **Ports.** Incoming ports (use cases) live in `application/port/in`;
    outgoing ports live in `application/port/out`. Each use case has its own narrow interface. Interfaces are named
    as a noun or an adjective following Java conventions (https://www.baeldung.com/java-interface-naming-conventions):
-   a `Port` or `UseCase` suffix, an `I` prefix or an `Impl` suffix is a violation.
+   a `Port` or `UseCase` suffix, an `I` prefix or an `Impl` suffix is a violation. An outgoing port returning `null`
+   for an absent value instead of `Optional` is a finding.
 3. **Services.** Application services in `application/service` implement incoming ports and use outgoing ports.
    They contain orchestration and the cross-cutting concerns (transactions, security), not business rules, HTTP or
-   persistence details, and are public so they can be wired with `@Bean`. A business rule coded in an application
+   persistence details, and are public so they can be wired with `@Bean`. `@Transactional` findings: a query method with a
+   plain `@Transactional` (it should be `readOnly = true`), `readOnly = true` on a method that saves, and
+   `@Transactional` on an adapter of any persistence variant, `JdbcClient` included (the boundary is the application service). A business rule coded in an application
    service instead of the domain is a finding. Domain services in `domain/service` are optional; one that holds no
    domain logic spanning several aggregates (a pass-through, or one doing transactions or calling ports) is a finding.
 4. **Input models.** Each use case has its own command / input model that validates itself on construction.
+   Bean Validation anywhere (`@Valid`, `jakarta.validation..`, Hibernate Validator) is a violation.
 5. **Rich domain and value objects** (rule "Rich domain model, immutable value objects" of the skill). Entities and
    aggregates in `domain` carry the behavior that changes their state and protect their invariants. Findings:
    - an anemic domain class: public setters (including Lombok `@Setter`), or state changed field by field from an
@@ -49,15 +58,19 @@ You never modify files.
      instead of a `record`;
    - a record that keeps a mutable collection or array passed to it without copying it (`List.copyOf(...)`) in its
      compact constructor, or that exposes mutable state.
+   A `restore` factory that skips the creation rules is intentional (a stored order may be in any state), not a finding.
    An entity written as a record is an observation: entities have an identity and a lifecycle. A class with getters
    only is not anemic when it carries its behavior: do not report it.
-6. **Adapters.** `adapter/in/web` holds controllers and web models; `adapter/out/persistence`
-   holds the persistence adapter, JPA entities and mappers. Adapters do not depend on each other.
-   Adapter classes are package-private and carry no `@Component`, `@Service` or `@Repository`. Each outgoing adapter
-   package has its own `@Configuration` class with the `@Bean` methods that create them. Controllers are the only
+6. **Adapters.** `adapter/in/web` holds controllers and web models; `adapter/in/event` holds event listeners calling an
+   incoming port; `adapter/out/persistence` holds the persistence adapter, its entities or row records and mappers;
+   `adapter/out/event` holds the event publisher adapter. Adapters do not depend on each other.
+   Adapter classes are package-private and carry no `@Component`, `@Service` or `@Repository`. Every adapter
+   package except the controllers' has its own `@Configuration` class with the `@Bean` methods that create its adapters. Controllers are the only
    exception: they keep `@RestController` (Spring MVC requires it) and handle errors with `@ExceptionHandler`
-   methods in themselves rather than a `@RestControllerAdvice`.
-   Domain objects are not used as JPA entities or JSON payloads unless the shortcut is documented.
+   methods in themselves rather than a `@RestControllerAdvice`. Errors are RFC 9457 `ProblemDetail`: a custom error
+   envelope is a violation (`spring.mvc.problemdetails.enabled: true` covers framework errors).
+   Domain objects are not used as JPA entities, `JdbcClient` row mappings or JSON payloads unless the shortcut is documented:
+   whichever persistence variant (JPA with Spring Data, or `JdbcClient`), the adapter owns its row or entity model.
 7. **Mapping.** Each boundary has an explicit mapping strategy. Undocumented shortcuts are findings.
 8. **Bounded contexts of the application.** Each `<base>/<context>/` is its own hexagon. A context reaches
    another context only through an outgoing port of its own, implemented by a
@@ -78,7 +91,12 @@ You never modify files.
 11. **Configuration.** The single `<base>/configuration` package holds one file per bounded context
    (`<Context>Configuration`, with the `@Bean` methods of its application services) and the general Spring Java config
    (`Clock`, security, web...). Adapters are created by the `*AdapterConfiguration` class of their own adapter package.
-   Nothing may depend on a `@Configuration` class. `application.yaml` states the graceful shutdown
+   Nothing may depend on a `@Configuration` class. A group of settings read with `@Value` instead of a
+   `@ConfigurationProperties` record is an observation. **Injection**: `@Autowired` on a field is a violation anywhere but
+   in tests (injection is by constructor). `@Async`, `ThreadPoolTaskExecutor` or a hand-declared `Executor` bean is a
+   violation anywhere: fire-and-forget work uses the auto-configured `applicationTaskExecutor`, injected as a plain
+   `java.util.concurrent.Executor` from the `<Context>Configuration`. `application.yaml` should set `spring.threads.virtual.enabled: true`
+   (its absence is an observation). It also states the graceful shutdown
    (`server.shutdown: graceful`, `spring.lifecycle.timeout-per-shutdown-phase`); its absence is an observation (graceful
    is the Spring Boot 4 default), `server.shutdown: immediate` without a stated reason is a finding. The connection pool
    is a Spring bean closed by the context: closing it by hand (`Runtime.addShutdownHook`, `@PreDestroy`) or disabling

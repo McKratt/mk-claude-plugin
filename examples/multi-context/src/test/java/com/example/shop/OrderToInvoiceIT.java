@@ -37,10 +37,13 @@ class OrderToInvoiceIT {
     }
 
     @Test
-    void should_answer_404_when_there_is_no_invoice() throws Exception {
+    void should_answer_a_404_problem_detail_when_there_is_no_invoice() throws Exception {
         client.get().uri("/invoices/by-order/00000000-0000-0000-0000-000000000000")
                 .exchange()
-                .expectStatus().isNotFound();
+                .expectStatus().isNotFound()
+                .expectBody()
+                .jsonPath("$.status").isEqualTo(404)
+                .jsonPath("$.detail").isEqualTo("No invoice for order 00000000-0000-0000-0000-000000000000");
     }
 
     @Test

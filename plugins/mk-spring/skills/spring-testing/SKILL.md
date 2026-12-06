@@ -116,6 +116,11 @@ class PlaceOrderIT {
 
 Rules for these tests:
 
+- **Arrange through the API**: to test a read path (GET), create the data with the application's own POST
+  (`RestTestClient`) rather than inserting rows with `JdbcTemplate`, so serialisation, mapping and constraints are
+  exercised too. Use `JdbcTemplate` only to clean tables and to assert stored state. One exception: it may also set up
+  a state that no use case can reach yet (for example marking an order `SHIPPED` when the application has no shipping
+  flow); say so in the test with a short comment.
 - **Isolation**: clean the tables in `@BeforeEach` (or use unique ids and query by id). Never rely on test order.
 - **Container lifecycle**: declare it as a bean in a `@TestConfiguration`, not per class, so every `*IT` shares one container.
 - **WireMock URL**: `@EnableWireMock(@ConfigureWireMock(name = "shipping", baseUrlProperties = "shipping.base-url"))`
@@ -123,7 +128,10 @@ Rules for these tests:
   is needed; `@InjectWireMock("shipping") WireMockServer` gives access to it
   ([WireMock Spring Boot docs](https://wiremock.org/docs/spring-boot/)).
 - **Verify what you send**: `shipping.verify(...)` on the path, headers and body the adapter produces.
-- **Failure paths are part of the use case**: stub 4xx/5xx and timeouts, and assert the consequence (HTTP status, rollback).
+- **Failure paths are part of the use case**: stub 4xx/5xx and timeouts, and assert the consequence (HTTP status,
+  rollback). Assert the error body too, not only the status, e.g.
+  `.expectStatus().isNotFound().expectBody().jsonPath("$.status").isEqualTo(404)` (a `ProblemDetail` has `status`,
+  `title` and `detail`).
 - **Outgoing HTTP always goes through Spring's `RestClient`, built from the auto-configured `RestClient.Builder`**
   (inject it; dependency `spring-boot-starter-restclient`). Never `java.net.http.HttpClient`, `RestClient.builder()`
   or `RestClient.create()` in application code: the injected builder carries Spring Boot's message converters, request
@@ -192,6 +200,13 @@ A `@DataJpaTest` replaces the datasource with an embedded one by default; keep `
 - Do not write `@WebMvcTest` / `@DataJpaTest` by default: use case tests with `@SpringBootTest` come first
 - Do not let `@DataJpaTest` replace the datasource with an embedded one: keep `Replace.NONE` and the container
 - Do not use `@MockBean` (removed in Spring Boot 4) or `TestRestTemplate` (removed): use `@MockitoBean` and `RestTestClient`
+- Do not use REST Assured: `RestTestClient` is the HTTP test client of Spring Boot 4
+- Do not use `@AutoConfigureWireMock` (Spring Cloud Contract, not Spring Boot) or a hand-made `WireMockExtension` plus
+  `@DynamicPropertySource`: use `@EnableWireMock` from `wiremock-spring-boot`
+- Do not use `@DynamicPropertySource` to point Spring at the container or at WireMock: `@ServiceConnection` and
+  `baseUrlProperties` do it
+- Do not declare `@Container` / `@Testcontainers` per test class, and do not put `@MockitoBean` on your own beans in a
+  use case test: a passing test must mean the wiring works; stub third parties with WireMock
 - Do not create HTTP clients with `RestClient.builder()`, `RestClient.create()` or `java.net.http.HttpClient` in application code
 
 ## Source

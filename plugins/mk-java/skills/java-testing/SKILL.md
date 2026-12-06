@@ -39,7 +39,9 @@ In order of priority:
 3. **Architecture tests (ArchUnit, `*Test`)**: no server needed, so surefire runs them.
 4. **Framework slice tests** (for example Spring's `@WebMvcTest`, Helidon's `@RoutingTest`): only when a use case test
    cannot reach the behavior reasonably, for example exhaustive request-validation combinations or a complex query with
-   many edge cases. Say why in the test class. Never write one by default or "per layer".
+   many edge cases. Say why in the test class. Never write one by default or "per layer". A framework-free test of one
+   outgoing HTTP client against WireMock is in the same category: only when the use case test cannot reach the case
+   (timeouts, malformed bodies, retry behavior). Say why in the class.
 
 Do not mock your own classes in use case tests: the point is to exercise the real wiring. Mock only what is outside the
 application, and do it at the network boundary (WireMock), not by replacing an object of the application.
@@ -85,6 +87,40 @@ Testcontainers needs a running Docker daemon.
 
 ---
 
+## WireMock without a framework
+
+For a client-level test (`*Test`, no application started) or a use case test that wires the objects by hand, declare
+the extension as a field with `@RegisterExtension`, never with `@ExtendWith` (the options, including
+`http2PlainDisabled`, need the programmatic form):
+
+```java
+@RegisterExtension
+static WireMockExtension wm = WireMockExtension.newInstance()
+        .options(wireMockConfig().dynamicPort().http2PlainDisabled(true))
+        .build();
+
+@Test
+void should_return_false_when_the_server_answers_503() {
+    // Arrange
+    wm.stubFor(post(urlEqualTo("/notifications")).willReturn(aResponse().withStatus(503)));
+    var client = new NotificationClient(wm.baseUrl());
+
+    // Act
+    var sent = client.send(new Notification("hello"));
+
+    // Assert
+    assertThat(sent).isFalse();
+}
+```
+
+- `static` shares one server for the whole class; its stubs are reset before each test by default. For one server per
+  JVM, start it once in a shared holder.
+- `http2PlainDisabled(true)` avoids failures such as `EOFException: EOF reached while reading` or `Received RST_STREAM`:
+  the JDK `HttpClient`'s h2c upgrade on requests with a body (POST, PUT) fails against WireMock
+  (wiremock/wiremock #2637, still open).
+
+---
+
 ## Structure: Arrange / Act / Assert
 
 Every test method follows AAA with explicit comments when the sections are non-trivial:
@@ -118,6 +154,24 @@ class PlaceOrderServiceTest {
 
     @InjectMocks
     private PlaceOrderService placeOrderService;
+}
+```
+
+### Domain objects: no mocks, no Spring
+
+A domain object needs neither Mockito nor a framework: build it, call it, assert with AssertJ.
+
+```java
+@Test
+void should_throw_illegal_state_exception_when_the_order_is_shipped_twice() {
+    // Arrange
+    var order = Order.place(new CustomerId("c-1"), List.of(new Item("SKU-1", 1)));
+    order.ship();
+
+    // Act / Assert
+    assertThatThrownBy(order::ship)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("already shipped");
 }
 ```
 
@@ -187,7 +241,10 @@ the use case with the `IT` suffix: `PlaceOrderIT`.
 - Do not call real third-party services from tests: stub them with WireMock
 - Do not run tests that start the web server in surefire: name them `*IT` so failsafe runs them in the integration-test phase
 - Do not use `Mockito.when(...)` or `Mockito.verify(...)`: always use BDD notation
-- Do not use `assertTrue(result != null)`: use AssertJ (`assertThat(result).isNotNull()`)
+- Do not use JUnit's `assertEquals` / `assertTrue` / `assertThrows`, nor `try/catch/fail()` for exceptions: use AssertJ
+  (`assertThat(result).isNotNull()`, `assertThatThrownBy(...)`)
+- Do not register `WireMockExtension` with `@ExtendWith`: use `@RegisterExtension` on a field (the options, including
+  `http2PlainDisabled`, need the programmatic form)
 - Do not share mutable test state between test methods
 - Do not use camelCase for test method names: always use snake_case
 

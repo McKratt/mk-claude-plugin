@@ -1,0 +1,4 @@
+---
+type: regex
+---
+@NullMarked\b

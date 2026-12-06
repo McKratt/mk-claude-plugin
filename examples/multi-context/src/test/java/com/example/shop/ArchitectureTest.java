@@ -10,6 +10,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.library.GeneralCodingRules;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Controller;
@@ -29,6 +30,13 @@ class ArchitectureTest {
             .that().resideInAnyPackage("..domain..", "..application..")
             .should().dependOnClassesThat().resideInAnyPackage(ORM_AND_JSON);
 
+    // Bean Validation annotations (@NotNull, @Size...) are not used anywhere: self-validating commands, value objects
+    // and entities check their own invariants in their constructors.
+    @ArchTest
+    static final ArchRule noBeanValidation = noClasses()
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "jakarta.validation..", "javax.validation..", "org.hibernate.validator..");
+
     // The domain (entities, value objects, optional domain services in domain.service) is plain Java:
     // no Spring at all, not even @Transactional, which belongs to the application services.
     @ArchTest
@@ -36,6 +44,10 @@ class ArchitectureTest {
             .that().resideInAPackage("..domain..")
             .should().dependOnClassesThat().resideInAnyPackage(
                     "..application..", "..adapter..", "org.springframework..");
+
+    // Constructor injection only: no @Autowired, @Value, @Inject or @Resource on a field.
+    @ArchTest
+    static final ArchRule noFieldInjection = GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
 
     @ArchTest
     static final ArchRule servicesDoNotUseAdapters = noClasses()
@@ -71,6 +83,12 @@ class ArchitectureTest {
     static final ArchRule applicationDoesNotDependOnAdapters = noClasses()
             .that().resideInAPackage("..application..")
             .should().dependOnClassesThat().resideInAPackage("..adapter..");
+
+    // An adapter reaches the application only through its ports, never through a service class.
+    @ArchTest
+    static final ArchRule adaptersDoNotUseApplicationServices = noClasses()
+            .that().resideInAPackage("..adapter..")
+            .should().dependOnClassesThat().resideInAPackage("..application.service..");
 
     @ArchTest
     static final ArchRule inboundAdaptersDoNotUseOutboundAdapters = noClasses()
@@ -119,6 +137,7 @@ class ArchitectureTest {
     static final ArchRule portsAreInterfaces = classes()
             .that().resideInAPackage("..application.port..")
             .and().areNotAssignableTo(Record.class)
+            .and().areNotAssignableTo(Throwable.class)  // OrderNotFoundException lives next to the incoming ports
             .should().beInterfaces();
 
     // Interface names follow the usual Java conventions (https://www.baeldung.com/java-interface-naming-conventions):

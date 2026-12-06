@@ -10,6 +10,7 @@ buildNumber.properties
 
 .idea
 .DS_Store
+.openidea
 
 # claude plugin eval output
 plugins/*/evals/results/

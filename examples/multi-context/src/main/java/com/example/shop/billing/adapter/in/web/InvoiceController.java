@@ -2,12 +2,12 @@ package com.example.shop.billing.adapter.in.web;
 
 import com.example.shop.billing.application.port.in.FindInvoiceByOrderQuery;
 import com.example.shop.billing.application.port.in.InvoiceLookup;
+import com.example.shop.billing.application.port.in.InvoiceNotFoundException;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,12 +27,14 @@ class InvoiceController {
     private final InvoiceLookup invoiceLookup;
 
     @GetMapping("/by-order/{orderId}")
-    ResponseEntity<Response> findByOrder(@PathVariable("orderId") UUID orderId) {
-        return invoiceLookup.findByOrder(new FindInvoiceByOrderQuery(orderId))
-                .map(invoice -> new Response(invoice.getId(), invoice.getOrderId(),
-                        invoice.getItemCount(), invoice.getIssuedAt()))
-                .map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.notFound().build());
+    Response findByOrder(@PathVariable("orderId") UUID orderId) {
+        var invoice = invoiceLookup.findByOrder(new FindInvoiceByOrderQuery(orderId));
+        return new Response(invoice.getId(), invoice.getOrderId(), invoice.getItemCount(), invoice.getIssuedAt());
+    }
+
+    @ExceptionHandler(InvoiceNotFoundException.class)
+    ProblemDetail notFound(InvoiceNotFoundException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
     }
 
     /** Self-validating commands and domain rules throw IllegalArgumentException. */

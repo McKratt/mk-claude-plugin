@@ -28,4 +28,34 @@ class OrderTest {
     void should_reject_the_line_when_quantity_is_not_positive() {
         assertThatThrownBy(() -> new Order.Line("SKU-1", 0)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void should_be_placed_when_it_is_created() {
+        var order = Order.place(List.of(new Order.Line("SKU-1", 2)), NOW);
+
+        assertThat(order.getStatus()).isEqualTo(Order.Status.PLACED);
+    }
+
+    @Test
+    void should_be_cancelled_when_it_is_cancelled_before_shipping() {
+        var order = Order.place(List.of(new Order.Line("SKU-1", 2)), NOW);
+
+        order.cancel();
+
+        assertThat(order.getStatus()).isEqualTo(Order.Status.CANCELLED);
+    }
+
+    @Test
+    void should_refuse_to_cancel_when_the_order_is_already_shipped() {
+        var order = Order.restore(OrderId.newId(), List.of(new Order.Line("SKU-1", 2)), NOW, Order.Status.SHIPPED);
+
+        assertThatThrownBy(order::cancel).isInstanceOf(IllegalStateException.class);
+        assertThat(order.getStatus()).isEqualTo(Order.Status.SHIPPED);
+    }
+
+    @Test
+    void should_reject_the_restored_order_when_its_status_is_missing() {
+        assertThatThrownBy(() -> Order.restore(OrderId.newId(), List.of(new Order.Line("SKU-1", 1)), NOW, null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

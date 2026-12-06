@@ -12,6 +12,7 @@ A Claude Code marketplace (`mckratt-plugins`) with three plugins for Java projec
 
 | Plugin | Type | Name | Invocation | Purpose |
 | ------ | ---- | ---- | ---------- | ------- |
+| `mk-java` | Skill | `java25` | `/mk-java:java25` | Plain Java 25 code: records, sealed types, pattern matching, gatherers, virtual threads, scoped values, JSpecify nullability; final features only, never preview |
 | `mk-java` | Skill | `java-testing` | `/mk-java:java-testing` | Java tests, whatever the framework: use case tests first (Testcontainers, WireMock, failsafe), unit tests (AssertJ, BDD Mockito), slice tests as the exception |
 | `mk-spring` | Skill | `hexagonal-spring` | `/mk-spring:hexagonal-spring` | Structure a Spring Boot / Java 25 project following *Get Your Hands Dirty on Clean Architecture* (first-edition layout) and Vernon's application vs. domain services |
 | `mk-spring` | Skill | `spring-testing` | `/mk-spring:spring-testing` | Spring Boot 4 test mechanics: `@SpringBootTest` use case tests, `@ServiceConnection`, `wiremock-spring-boot`, `RestTestClient`, slice tests |
@@ -96,7 +97,7 @@ Each plugin follows [Semantic Versioning](https://semver.org/). Its version live
 - **MINOR**: new skill or agent, backwards-compatible
 - **PATCH**: backwards-compatible fixes and wording improvements
 
-Current versions: `mk-java` `0.0.5`, `mk-spring` `0.0.6`, `mk-helidon` `0.0.6` (initial development, anything may change;
+Current versions: `mk-java` `0.1.0`, `mk-spring` `0.0.7`, `mk-helidon` `0.0.6` (initial development, anything may change;
 they continue the numbering of the former single plugin `mk-claude-plugin`, last at `0.0.4`).
 
 ## References
