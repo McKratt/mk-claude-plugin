@@ -4,8 +4,8 @@ A Claude Code marketplace (`mckratt-plugins`) with three plugins for Java projec
 
 | Plugin | Depends on | Contents |
 | ------ | ---------- | -------- |
-| `mk-java` | | Java skills shared by the other plugins |
-| `mk-spring` | `mk-java` | Spring Boot skills and agent |
+| `mk-java` | | Java skills and agents shared by the other plugins |
+| `mk-spring` | `mk-java` | Spring Boot skills and agents |
 | `mk-helidon` | `mk-java` | Helidon SE 4.x (LTS) skills and agent |
 
 ## Contents
@@ -14,9 +14,12 @@ A Claude Code marketplace (`mckratt-plugins`) with three plugins for Java projec
 | ------ | ---- | ---- | ---------- | ------- |
 | `mk-java` | Skill | `java25` | `/mk-java:java25` | Plain Java 25 code: records, sealed types, pattern matching, gatherers, virtual threads, scoped values, JSpecify nullability; final features only, never preview |
 | `mk-java` | Skill | `java-testing` | `/mk-java:java-testing` | Java tests, whatever the framework: use case tests first (Testcontainers, WireMock, failsafe), unit tests (AssertJ, BDD Mockito), slice tests as the exception |
+| `mk-java` | Agent | `java25-reviewer` | `mk-java:java25-reviewer` | Read-only review of Java 25 language usage (records, sealed switches, virtual threads, scoped values, JSpecify) against the `java25` rules |
+| `mk-java` | Agent | `java-testing-reviewer` | `mk-java:java-testing-reviewer` | Read-only review of Java tests, whatever the framework, against the `java-testing` rules |
 | `mk-spring` | Skill | `hexagonal-spring` | `/mk-spring:hexagonal-spring` | Structure a Spring Boot / Java 25 project following *Get Your Hands Dirty on Clean Architecture* (first-edition layout) and Vernon's application vs. domain services |
 | `mk-spring` | Skill | `spring-testing` | `/mk-spring:spring-testing` | Spring Boot 4 test mechanics: `@SpringBootTest` use case tests, `@ServiceConnection`, `wiremock-spring-boot`, `RestTestClient`, slice tests |
 | `mk-spring` | Agent | `spring-hexagonal-reviewer` | `mk-spring:spring-hexagonal-reviewer` | Read-only review of a codebase against the `hexagonal-spring` rules |
+| `mk-spring` | Agent | `spring-testing-reviewer` | `mk-spring:spring-testing-reviewer` | Read-only review of the tests of a Spring Boot codebase against the `spring-testing` and `java-testing` rules |
 | `mk-helidon` | Skill | `hexagonal-helidon` | `/mk-helidon:hexagonal-helidon` | Structure a Helidon SE 4.x (LTS) / Java 25 project following the same book, wired by hand without a container |
 | `mk-helidon` | Agent | `helidon-hexagonal-reviewer` | `mk-helidon:helidon-hexagonal-reviewer` | Read-only review of a Helidon codebase against the `hexagonal-helidon` rules |
 
@@ -97,7 +100,7 @@ Each plugin follows [Semantic Versioning](https://semver.org/). Its version live
 - **MINOR**: new skill or agent, backwards-compatible
 - **PATCH**: backwards-compatible fixes and wording improvements
 
-Current versions: `mk-java` `0.1.0`, `mk-spring` `0.0.7`, `mk-helidon` `0.0.6` (initial development, anything may change;
+Current versions: `mk-java` `0.2.0`, `mk-spring` `0.1.0`, `mk-helidon` `0.0.6` (initial development, anything may change;
 they continue the numbering of the former single plugin `mk-claude-plugin`, last at `0.0.4`).
 
 ## References

@@ -8,12 +8,12 @@
     {
       "name": "mk-java",
       "source": "./plugins/mk-java",
-      "description": "Java skills shared by the McKratt plugins: Java 25 language rules (records, sealed types, pattern matching, virtual threads, JSpecify), testing rules (use case tests first, Testcontainers, WireMock, failsafe, AssertJ, BDD Mockito)"
+      "description": "Java skills and agents shared by the McKratt plugins: Java 25 language rules (records, sealed types, pattern matching, virtual threads, JSpecify), testing rules (use case tests first, Testcontainers, WireMock, failsafe, AssertJ, BDD Mockito), and reviewers for both"
     },
     {
       "name": "mk-spring",
       "source": "./plugins/mk-spring",
-      "description": "Spring Boot skills and agent: hexagonal architecture (first-edition layout of Get Your Hands Dirty on Clean Architecture), Spring testing, architecture reviewer"
+      "description": "Spring Boot skills and agents: hexagonal architecture (first-edition layout of Get Your Hands Dirty on Clean Architecture), Spring testing, architecture and test reviewers"
     },
     {
       "name": "mk-helidon",
