@@ -1,15 +1,12 @@
-"""Tests of scripts/check_svg.py and scripts/svg_generated_hook.py. No Java, no PlantUML: the pictures are tiny SVGs
+"""Tests of scripts/check_svg.py. No Java, no PlantUML: the pictures are tiny SVGs
 written here, shaped like PlantUML's (and plantroute's) output.
 
 Run: python3 -m unittest discover -s plugins/mk-plantuml/tests -v
 """
 
 import json
-import os
-import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -184,73 +181,6 @@ class CheckerTest(unittest.TestCase):
         self.assertIn("oblique-crossing", self.codes(r, "WARN"))
         self.assertTrue(any("not checked on curved arrows" in line for line in r.info))
         self.assertIn("oblique-crossing", self.codes(self.check(oblique, mode="strict"), "ERROR"))
-
-
-class HookTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.dir = Path(self.tmp.name)
-
-    def run_hook(self, command, tool_name="Bash", response=None):
-        event = {"hook_event_name": "PostToolUse", "tool_name": tool_name, "cwd": str(self.dir),
-                 "tool_input": {"command": command}, "tool_response": response or {"stdout": "", "stderr": ""}}
-        done = subprocess.run([sys.executable, str(SCRIPTS / "svg_generated_hook.py")], input=json.dumps(event),
-                              capture_output=True, text=True, env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(SCRIPTS.parent)})
-        self.assertEqual(done.returncode, 0, done.stderr)
-        return json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"] if done.stdout.strip() else None
-
-    def test_ignores_other_commands(self):
-        for command in ("ls -la", "git status", "plantuml -tpng a.puml", "cat plantuml-notes.md", "java -jar plantuml.jar a.puml"):
-            self.assertIsNone(self.run_hook(command), command)
-        self.assertIsNone(self.run_hook("plantuml -tsvg a.puml", tool_name="Write"))
-
-    def test_survives_garbage_on_stdin(self):
-        done = subprocess.run([sys.executable, str(SCRIPTS / "svg_generated_hook.py")], input="{not json", capture_output=True, text=True)
-        self.assertEqual((done.returncode, done.stdout), (0, ""))
-
-    def test_plantuml_svg_names_the_fresh_files_and_the_agent(self):
-        (self.dir / "a.puml").write_text("@startuml\nA -> B\n@enduml\n")
-        (self.dir / "a.svg").write_text("<svg/>")
-        old = self.dir / "old.svg"
-        old.write_text("<svg/>")
-        os.utime(old, (time.time() - 3600, time.time() - 3600))
-        for command in ("plantuml -tsvg a.puml", "java -jar plantuml.jar --svg a.puml", "plantuml --format svg a.puml", "plantuml -f svg a.puml"):
-            text = self.run_hook(command)
-            self.assertIsNotNone(text, command)
-            self.assertIn(str(self.dir.resolve() / "a.svg"), text)
-            self.assertNotIn("old.svg", text)
-            self.assertIn("mk-plantuml:plantuml-svg-checker", text)
-            self.assertIn("check_svg.py", text)
-
-    def test_plantroute_output_is_read_from_what_it_prints(self):
-        out = self.dir / "build"
-        out.mkdir()
-        routed = out / "arch.routed.svg"
-        routed.write_text("<svg/>")
-        os.utime(routed, (time.time() - 3600, time.time() - 3600))  # stale on purpose: found through the printed path
-        text = self.run_hook("plantroute -o build arch.puml", response={"stdout": "arch : 5 flèches\n  -> build/arch.routed.svg\n", "stderr": ""})
-        self.assertIn(str(routed.resolve()), text)
-
-    def test_options_of_the_command_are_passed_on_to_the_checker(self):
-        (self.dir / "a.svg").write_text("<svg/>")
-        text = self.run_hook("plantroute --pitch 14 --through-packages a.puml", response={"stdout": "-> a.routed.svg", "stderr": ""})
-        self.assertIn("--allow-through-packages", text)
-        self.assertIn("--pitch 14", text)
-
-    def test_no_file_found_still_names_the_agent(self):
-        text = self.run_hook("cat a.puml | plantuml -tsvg -pipe")
-        self.assertIn("No SVG file could be located", text)
-        self.assertIn("mk-plantuml:plantuml-svg-checker", text)
-
-    def test_hooks_json_runs_this_script_after_bash(self):
-        hooks = json.loads((SCRIPTS.parent / "hooks" / "hooks.json").read_text(encoding="utf-8"))
-        group = hooks["hooks"]["PostToolUse"][0]
-        self.assertEqual(group["matcher"], "Bash")
-        handler = group["hooks"][0]
-        self.assertEqual(handler["type"], "command")
-        self.assertIn("scripts/svg_generated_hook.py", " ".join(handler["args"]))
-        self.assertTrue((SCRIPTS / "svg_generated_hook.py").is_file())
 
 
 if __name__ == "__main__":

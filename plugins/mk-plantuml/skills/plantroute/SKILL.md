@@ -59,8 +59,8 @@ is not supported (use `--engine dot`); a box with more arrows than attachment po
 
 ## 4. Verify the SVG
 
-Every SVG written is to be verified by the `plantuml-svg-checker` agent of this plugin (a hook of the plugin reminds you
-after a Bash command). Launch it with the Agent tool (`subagent_type: mk-plantuml:plantuml-svg-checker`), give it
+Every SVG written is to be verified by the `plantuml-svg-checker` agent of this plugin (also after any other
+generation of SVG from PlantUML in the conversation). Launch it with the Agent tool (`subagent_type: mk-plantuml:plantuml-svg-checker`), give it
 the `.routed.svg` files from the `->` lines of the output and the command you ran, and report its verdict with the
 `plantroute` summary line. If the checker disagrees with the summary line (`plantroute` says 0 collisions and the agent
 finds one), say so plainly: do not pick one silently.
