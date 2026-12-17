@@ -1,7 +1,7 @@
 {
   "name": "mk-plantuml",
-  "description": "Redraws and verifies PlantUML arrows: a skill that runs the plantroute CLI on .puml files, the plantuml-svg-checker agent that verifies every SVG generated from a PlantUML diagram, and a standard-library Python checker (error picture, size and viewBox, boxes, arrows that overlap, cross a box or a label, or cross obliquely, rendered picture)",
-  "version": "0.2.0",
+  "description": "Redraws and verifies PlantUML arrows: the plantroute CLI (Rust source and a launcher on the PATH, built on first use), a skill that runs it on .puml files, the plantuml-svg-checker agent that verifies every SVG generated from a PlantUML diagram, and a standard-library Python checker (error picture, size and viewBox, boxes, arrows that overlap, cross a box or a label, or cross obliquely, rendered picture)",
+  "version": "0.3.0",
   "author": {
     "name": "McKratt"
   }

@@ -1,0 +1,16 @@
+[package]
+name = "plantroute"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Redessine les flèches d'un diagramme PlantUML : sans superposition, sans collision, au plus court"
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.5.61", features = ["derive"] }
+regex = "1.13.2"
+roxmltree = "0.21.3"
+
+[profile.release]
+lto = true
+codegen-units = 1

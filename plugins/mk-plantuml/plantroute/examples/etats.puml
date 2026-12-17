@@ -1,0 +1,16 @@
+@startuml
+[*] --> Brouillon
+state Traitement {
+  [*] --> Controle
+  Controle --> Validation : ok
+  Validation --> [*]
+  Controle --> Rejet : ko
+}
+Brouillon --> Traitement : soumettre
+Traitement --> Archive : clos
+Brouillon --> Archive : abandon
+Archive --> [*]
+Rejet --> Brouillon : corriger
+Brouillon --> Brouillon : éditer
+Brouillon : entry / init
+@enduml

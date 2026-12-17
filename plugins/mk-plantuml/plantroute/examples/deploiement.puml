@@ -1,0 +1,22 @@
+@startuml
+node "Cluster K8s" {
+  portin 8080 as p
+  component Ingress
+  component Pod1
+  component Pod2
+  p --> Ingress
+  Ingress --> Pod1
+  Ingress --> Pod2
+  interface " " as api
+  Pod1 - api
+}
+database DB
+() "REST" as R
+Pod1 --> DB
+Pod2 --> DB
+Pod1 <-> Pod2 : sync
+Pod1 --> R
+Pod2 --> R
+cloud Internet
+Internet --> p
+@enduml
