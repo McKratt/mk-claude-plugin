@@ -1,0 +1,30 @@
+@startuml
+!theme plain
+package P1 { 
+ class A { 
+  +x 
+ }
+ class B 
+ package P1b { 
+  class C 
+ } 
+}
+package P2 { 
+ class D 
+ interface I 
+}
+A -[#red,bold]-> D : appelle >
+B <--> D : "x" deux\nlignes
+C --> I
+P1 ..> P2 : dépend
+A "0..1" o-- "0..*" B
+C ||--o{ B : a plusieurs
+D -[hidden]-> I
+A --( I
+B -[#blue,dashed]-> I : [[https://example.org lien]]
+A::x --> D
+(A, B) .. C
+legend right
+ Légende
+endlegend
+@enduml

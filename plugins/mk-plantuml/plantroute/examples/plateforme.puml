@@ -1,0 +1,58 @@
+@startuml
+title Plateforme de commande
+actor Client
+actor Support
+package "Frontend" {
+  [Portail Web] as WEB
+  [App Mobile] as MOB
+  [Back-office] as BO
+}
+package "API" {
+  [API Gateway] as GW
+  [Auth] as AUTH
+}
+package "Services" {
+  [Commandes] as ORD
+  [Catalogue] as CAT
+  [Paiement] as PAY
+  [Stock] as STK
+  [Notifications] as NOT
+  [Facturation] as BIL
+}
+package "Infra" {
+  database "PostgreSQL" as DB
+  database "Redis" as RED
+  queue "Kafka" as KAF
+  cloud "S3" as S3
+}
+Client --> WEB
+Client --> MOB
+Support --> BO
+WEB --> GW : HTTPS
+MOB --> GW : HTTPS
+BO --> GW : HTTPS
+GW --> AUTH : jeton
+GW --> ORD : REST
+GW --> CAT : REST
+GW --> PAY : REST
+BO --> BIL
+ORD --> PAY : débit
+ORD --> STK : réserve
+ORD --> KAF : événements
+PAY --> KAF
+STK --> KAF
+KAF --> NOT : consomme
+KAF --> BIL : consomme
+ORD --> DB
+CAT --> DB
+PAY --> DB
+STK --> DB
+BIL --> DB
+AUTH --> RED
+CAT --> RED : cache
+GW ..> RED : sessions
+BIL --> S3 : PDF
+NOT --> Client : e-mail
+AUTH --> DB
+CAT ..> STK
+@enduml

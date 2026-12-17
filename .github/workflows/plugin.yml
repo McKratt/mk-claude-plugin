@@ -31,6 +31,8 @@ jobs:
         run: python3 tests/check_plugin.py
       - name: Unit tests of the mk-plantuml checker
         run: python3 -m unittest discover -s plugins/mk-plantuml/tests -v
+      - name: Tests of the plantroute CLI (Rust)
+        run: cargo test --manifest-path plugins/mk-plantuml/plantroute/Cargo.toml
 
   evals:
     needs: structure

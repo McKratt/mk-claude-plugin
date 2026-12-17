@@ -1,0 +1,26 @@
+@startuml
+left to right direction
+skinparam actorStyle awesome
+actor "Administrateur fonctionnel" as A
+actor Client as C
+rectangle "Système" {
+  usecase "Passer commande" as U1
+  usecase "Payer" as U2
+  usecase (Suivre la\nlivraison) as U3
+  usecase "Gérer le catalogue" as U4
+  usecase "S'authentifier" as U5
+}
+C --> U1
+C --> U2
+C --> U3
+A --> U4
+A --> U3
+U1 ..> U2 : <<include>>
+U1 ..> U5 : <<include>>
+U4 ..> U5 : <<include>>
+U3 <.. U2 : <<extend>>\ncondition payée
+note right of U2 : PSP externe
+note "Note libre" as N1
+U4 .. N1
+footer pied de page
+@enduml
