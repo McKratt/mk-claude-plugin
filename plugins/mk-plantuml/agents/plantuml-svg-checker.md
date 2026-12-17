@@ -1,6 +1,6 @@
 ---
 name: plantuml-svg-checker
-description: Verifies an SVG that was just generated from a PlantUML diagram (plantuml -tsvg, plantroute): is it the diagram or PlantUML's error picture, is it sized and not clipped, do arrows overlap, cross a box, a title or a label, or cross at an angle other than 90 degrees, and does the rendered picture look right. Use proactively and immediately every time an SVG is generated from a PlantUML diagram, before telling the user the diagram is done; a hook of this plugin reminds Claude to do so after Bash commands. Read-only: it reports and never regenerates or edits files.
+description: Verifies an SVG that was just generated from a PlantUML diagram (plantuml -tsvg, plantroute): is it the diagram or PlantUML's error picture, is it sized and not clipped, do arrows overlap, cross a box, a title or a label, or cross at an angle other than 90 degrees, and does the rendered picture look right. Use proactively and immediately every time an SVG is generated from a PlantUML diagram, before telling the user the diagram is done; the plantroute skill of this plugin launches it itself. Read-only: it reports and never regenerates or edits files.
 tools: Read, Glob, Grep, Bash
 model: inherit
 ---
