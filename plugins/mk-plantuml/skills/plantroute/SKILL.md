@@ -16,10 +16,12 @@ placement of the boxes (that comes from PlantUML).
 
 ## 1. Check that it can run
 
-- `plantroute` is a bare command while this plugin is enabled: the plugin's `bin/plantroute` launcher is on the `PATH` of
-  the Bash tool. It builds the Rust source in the plugin's `plantroute/` folder on the first call (about a minute, build
-  messages on stderr; give the Bash call a long timeout for that first call, the build can approach two minutes on a small machine, and it needs access to crates.io, which a restricted network or sandbox may refuse) and only checks that the build is up to date afterwards. A `plantroute` the user installed
-  themselves comes first on the `PATH` and is used instead; `PLANTROUTE_BIN` points the launcher at another binary.
+- The program is run through the plugin's launcher, `"${CLAUDE_PLUGIN_ROOT}/tools/plantroute"` (use that full path in
+  the Bash command; the folder is not on the `PATH`). It builds the Rust source in the plugin's `plantroute/` folder on
+  the first call and only checks that the build is up to date afterwards. The first call takes about a minute, with
+  build messages on stderr: give that Bash call a long timeout (the build can approach two minutes on a small machine).
+  It also needs access to crates.io, which a restricted network or sandbox may refuse. `PLANTROUTE_BIN` (an absolute path)
+  points the launcher at an already built `plantroute` instead.
 - The launcher exits with 127 and says why when `cargo` is missing or the build fails: it needs Rust 1.85 or newer
   (https://rustup.rs). Tell the user that, do not look for another source of the program. macOS and Linux only (it is a
   shell script).
@@ -28,6 +30,8 @@ placement of the boxes (that comes from PlantUML).
   the file asks for) it is, unless the file selects smetana itself.
 
 ## 2. Run it
+
+Below, `plantroute` stands for `"${CLAUDE_PLUGIN_ROOT}/tools/plantroute"`: write the full path in the command.
 
 ```sh
 plantroute archi.puml                         # writes archi.routed.svg next to the source

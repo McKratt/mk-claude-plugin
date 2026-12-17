@@ -1,9 +1,9 @@
 #!/bin/sh
 # Launcher of the plantroute CLI whose Rust source is in ../plantroute.
-# Claude Code puts the plugin's bin/ folder on the PATH of the Bash tool, so `plantroute ...` works as a bare command.
+# Run it by its path: "${CLAUDE_PLUGIN_ROOT}/tools/plantroute" (the plugin's skill does), or from a clone of the repository:
+# plugins/mk-plantuml/tools/plantroute file.puml
 # The first call compiles the program (needs Rust 1.85 or newer: cargo); later calls only check that it is up to date.
 # The build goes to a cache folder, not to the plugin folder, which is replaced on every plugin update.
-# A plantroute installed by the user (`cargo install --path .`) comes earlier on the PATH and is used instead.
 # PLANTROUTE_BIN (an absolute path) makes the launcher run that binary and skip the build.
 set -eu
 
