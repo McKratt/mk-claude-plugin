@@ -1,0 +1,8 @@
+{
+  "name": "mk-plantuml",
+  "description": "Checks every SVG generated from a PlantUML diagram: a hook notices the generation and launches the plantuml-svg-checker agent, which runs a standard-library Python checker (error picture, size and viewBox, boxes, arrows that overlap, cross a box or a label, or cross obliquely) and looks at the rendered picture; made for plantroute output, works on plain PlantUML",
+  "version": "0.1.0",
+  "author": {
+    "name": "McKratt"
+  }
+}
