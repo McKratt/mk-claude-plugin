@@ -8,15 +8,19 @@ What it checks, per file:
   * nothing is drawn outside the viewBox, no two boxes overlap;
   * every arrow joins boxes that exist;
   * arrow geometry, the rules `plantroute` guarantees: no two arrows share a piece of path, parallel arrows are
-    at least `--pitch` px apart (plantroute's minimum is 6), no arrow crosses a box, a title, a label or a
+    at least `--pitch` px apart (`--pitch`/sqrt(2) for 45-degree segments, as plantroute's grid spaces them; its minimum
+    pitch is 6), no arrow crosses a box, a title, a label or a
     package it does not concern, arrows cross only at right angles.
 
 Geometry findings are errors in "strict" mode (every arrow is made of straight lines, the way plantroute writes them,
 rounded corners included) and warnings in "lenient" mode (curves drawn by PlantUML itself, which promises none of these
-rules). "auto" picks one by looking at the arrows. Only straight-line arrows can be checked for shared pieces
+rules). "auto" picks strict only when every
+segment of every arrow is at a multiple of 45 degrees (what plantroute writes); anything else, such as PlantUML's curves
+or its hand-drawn style, is lenient. Pass --mode strict for a file you know plantroute wrote. Only straight-line arrows can be checked for shared pieces
 of path and parallel spacing: for curves those two checks are skipped and the report says so.
 
-Exit code: 0 no error, 1 at least one error, 2 unreadable argument. Standard library only.
+Exit code: 0 no error, 1 at least one error (a missing or unreadable file included), 2 bad command-line option.
+Standard library only.
 """
 
 import argparse
@@ -89,6 +93,11 @@ def acute_angle(s, t):
     return min(d, 180 - d)
 
 
+def axis_aligned(s):
+    """Horizontal or vertical: plantroute spaces those pitch apart, and 45-degree segments pitch/sqrt(2) apart."""
+    return acute_angle(s, ((0, 0), (1, 0))) < 1.0 or acute_angle(s, ((0, 0), (0, 1))) < 1.0
+
+
 def intersection(s, t):
     """Point where two non-parallel segments meet, or None."""
     (x1, y1), (x2, y2), (x3, y3), (x4, y4) = s[0], s[1], t[0], t[1]
@@ -143,13 +152,18 @@ def parse_path(d):
     tokens = TOKEN.findall(d)
     i, cmd = 0, None
     cur = start = (0.0, 0.0)
+    broken = False
     real, corners, curved = [], [], False
 
     def take(n):
-        nonlocal i
-        vals = [float(x) for x in tokens[i:i + n]]
+        """The next n numbers, or None when the path data is malformed (a command letter or the end comes first)."""
+        nonlocal i, broken
+        chunk = tokens[i:i + n]
+        if len(chunk) < n or any(re.fullmatch(r"[A-Za-z]", x) for x in chunk):
+            broken = True
+            return None
         i += n
-        return vals
+        return [float(x) for x in chunk]
 
     def add(p, ctrl=None):
         nonlocal cur
@@ -159,7 +173,9 @@ def parse_path(d):
         real.append(p)
         cur = p
 
-    while i < len(tokens):
+    while i < len(tokens) and not broken:
+        if cmd is None and not re.fullmatch(r"[A-Za-z]", tokens[i]):
+            break  # numbers before any command: not path data
         if re.fullmatch(r"[A-Za-z]", tokens[i]):
             cmd = tokens[i]
             i += 1
@@ -170,22 +186,37 @@ def parse_path(d):
         ox, oy = cur if rel else (0.0, 0.0)
         c = cmd.upper()
         if c == "M":
-            x, y = take(2)
+            vals = take(2)
+            if vals is None:
+                break
+            x, y = vals
             cur = start = (ox + x, oy + y)
             real.append(cur)
             corners.append(cur)
             cmd = "l" if rel else "L"
         elif c == "L":
-            x, y = take(2)
+            vals = take(2)
+            if vals is None:
+                break
+            x, y = vals
             add((ox + x, oy + y))
         elif c == "H":
-            (x,) = take(1)
+            vals = take(1)
+            if vals is None:
+                break
+            (x,) = vals
             add((ox + x, cur[1]))
         elif c == "V":
-            (y,) = take(1)
+            vals = take(1)
+            if vals is None:
+                break
+            (y,) = vals
             add((cur[0], oy + y))
         elif c == "Q":
-            x1, y1, x, y = take(4)
+            vals = take(4)
+            if vals is None:
+                break
+            x1, y1, x, y = vals
             p0, q, p1 = cur, (ox + x1, oy + y1), (ox + x, oy + y)
             for k in range(1, SAMPLES + 1):
                 t = k / SAMPLES
@@ -194,7 +225,10 @@ def parse_path(d):
             corners.extend([q, p1])
             cur = p1
         elif c == "C":
-            x1, y1, x2, y2, x, y = take(6)
+            vals = take(6)
+            if vals is None:
+                break
+            x1, y1, x2, y2, x, y = vals
             p0, q1, q2, p1 = cur, (ox + x1, oy + y1), (ox + x2, oy + y2), (ox + x, oy + y)
             for k in range(1, SAMPLES + 1):
                 t = k / SAMPLES
@@ -204,11 +238,16 @@ def parse_path(d):
             cur = p1
             curved = True
         elif c in "ST":
-            x2, y2, x, y = take(4)
+            vals = take(4)
+            if vals is None:
+                break
+            x2, y2, x, y = vals
             add((ox + x, oy + y))
             curved = True
         elif c == "A":
             vals = take(7)
+            if vals is None:
+                break
             add((ox + vals[5], oy + vals[6]))
             curved = True
         else:
@@ -230,7 +269,10 @@ def compose(m, n):
 def parse_transform(value):
     m = IDENTITY
     for kind, args in TRANSFORM.findall(value or ""):
-        v = [float(x) for x in re.split(r"[ ,]+", args.strip()) if x]
+        try:
+            v = [float(x.removesuffix("px")) for x in re.split(r"[ ,]+", args.strip()) if x]
+        except ValueError:
+            continue  # unreadable arguments: leave this transform out
         if kind == "translate" and v:
             n = (1.0, 0.0, 0.0, 1.0, v[0], v[1] if len(v) > 1 else 0.0)
         elif kind == "scale" and v:
@@ -269,6 +311,11 @@ def corners_of(r):
     return [(r.x1, r.y1), (r.x2, r.y1), (r.x2, r.y2), (r.x1, r.y2)]
 
 
+def font_size_from_style(e):
+    found = re.search(r"font-size:\s*([\d.]+)", e.get("style") or "")
+    return float(found.group(1)) if found else 13.0
+
+
 def shape_of(e, m):
     """One drawn primitive as a Shape, or None when it draws nothing we can place."""
     kind = local(e.tag)
@@ -279,7 +326,7 @@ def shape_of(e, m):
         text = text_of(e)
         if not text.strip():
             return None
-        fs = num(e, "font-size", 13.0)
+        fs = num(e, "font-size", font_size_from_style(e))
         w = num(e, "textLength") if e.get("textLength") else len(text) * fs * 0.62
         x, y = num(e, "x"), num(e, "y")
         pts, closed = corners_of(Rect(x, y - fs * 0.85, x + w, y + fs * 0.25)), True
@@ -291,7 +338,10 @@ def shape_of(e, m):
         pts = [(cx + rx * math.cos(2 * math.pi * k / 32), cy + ry * math.sin(2 * math.pi * k / 32)) for k in range(32)]
         closed, text = True, ""
     elif kind in ("polygon", "polyline"):
-        v = [float(x) for x in re.split(r"[ ,]+", (e.get("points") or "").strip()) if x]
+        try:
+            v = [float(x) for x in re.split(r"[ ,]+", (e.get("points") or "").strip()) if x]
+        except ValueError:
+            return None
         pts, closed, text = list(zip(v[0::2], v[1::2])), kind == "polygon", ""
     elif kind == "path":
         pts, _, _ = parse_path(e.get("d") or "")
@@ -354,7 +404,7 @@ class Scene:
 def read_scene(root):
     sc = Scene()
     sc.diagram_type = root.get("data-diagram-type")
-    groups = [c for c in root if local(c.tag) == "g"]
+    groups = [c for c in root if local(c.tag) == "g" and len(c)]
     top = groups[-1] if groups else None
     if top is None:
         return sc
@@ -404,12 +454,25 @@ def read_scene(root):
 
 # ------------------------------------------------------------------ checks
 
+MAX_PER_CODE = 10  # more than that would flood a reader; the rest is counted, not listed
+
+
 class Report:
     def __init__(self, path):
         self.path, self.findings, self.info = path, [], []
+        self.counts, self.unlisted = {}, {}
 
     def add(self, level, code, message):
+        n = self.counts[code] = self.counts.get(code, 0) + 1
+        if n > MAX_PER_CODE:
+            self.unlisted[(level, code)] = self.unlisted.get((level, code), 0) + 1
+            return
         self.findings.append({"level": level, "code": code, "message": message})
+
+    def close(self):
+        for (level, code), n in self.unlisted.items():
+            self.findings.append({"level": level, "code": code, "message": f"{n} more of these, not listed"})
+        self.unlisted = {}
 
     @property
     def errors(self):
@@ -420,6 +483,17 @@ ERROR_TEXT = re.compile(r"Syntax Error|\[From .* \(line \d+\) \]|An error has oc
 
 
 def check_file(path, mode, pitch, allow_packages):
+    """Never raises: a file the checker cannot handle becomes an `internal` error of that file, the others go on."""
+    try:
+        rep = run_checks(path, mode, pitch, allow_packages)
+    except Exception as e:  # noqa: BLE001 - whatever is in the file, the batch must finish
+        rep = Report(str(path))
+        rep.add("ERROR", "internal", f"the checker failed on this file ({type(e).__name__}: {e}); treat the file as not verified")
+    rep.close()
+    return rep
+
+
+def run_checks(path, mode, pitch, allow_packages):
     rep = Report(str(path))
     try:
         raw = Path(path).read_bytes()
@@ -481,7 +555,8 @@ def check_file(path, mode, pitch, allow_packages):
     if not sc.nodes:
         rep.add("WARN" if sc.diagram_type else "ERROR", "no-boxes", "no box found")
     # boxes
-    boxes = [n for n in sc.nodes.values() if n.kind == "entity" and (n.rect.w > 24 or n.rect.h > 24)]
+    # a note (internal name GMN<n>) has its callout tail in its outline, which stretches its box: not compared
+    boxes = [n for n in sc.nodes.values() if n.kind == "entity" and not re.match(r"GMN\d+$", n.name) and (n.rect.w > 24 or n.rect.h > 24)]
     for i, a in enumerate(boxes):
         for b in boxes[i + 1:]:
             if a.rect.overlap_area(b.rect) > 4.0:
@@ -492,18 +567,25 @@ def check_file(path, mode, pitch, allow_packages):
         return rep
 
     # arrows
+    missing = {}
     for k in sc.links:
         for end in (k.a, k.b):
             if end not in sc.nodes:
-                rep.add("WARN", "dangling-arrow", f"arrow {k.id} refers to {end!r}, which is not a drawn box "
-                                                  "(an association-class junction is fine)")
+                missing.setdefault(end, []).append(k.id)
         if len(k.real) < 2:
             rep.add("ERROR", "arrow-without-path", f"arrow {k.id} ({name(sc, k.a)} -> {name(sc, k.b)}) has no drawn line")
 
+    for end, ids in missing.items():
+        rep.add("WARN", "dangling-arrow", f"{len(ids)} arrow(s) ({', '.join(ids[:3])}{', ...' if len(ids) > 3 else ''}) refer to "
+                                          f"{end!r}, which is not a drawn box: expected for an association-class junction, "
+                                          "otherwise the SVG is damaged")
+
     drawn = [k for k in sc.links if len(k.real) >= 2]
-    straight = mode == "strict" or (mode == "auto" and drawn and not any(k.curved for k in drawn))
+    straight = mode == "strict" or (mode == "auto" and bool(drawn) and all(plantroute_like(k) for k in drawn))
     level = "ERROR" if straight else "WARN"
     curved = sum(k.curved for k in drawn)
+    if not drawn:
+        return rep
     rep.info.append(f"arrow geometry: {'straight lines (strict: violations are errors)' if straight else f'{curved} curved arrows (lenient: violations are warnings)'}")
 
     segs = {k.id: k.segments(straight) for k in drawn}
@@ -556,10 +638,10 @@ def check_file(path, mode, pitch, allow_packages):
                         if dist < 0.5 and (ia, ib, "o") not in reported:
                             reported.add((ia, ib, "o"))
                             rep.add(level, "shared-path", f"{label(by_id[ia])} and {label(by_id[ib])} share {length:.0f} px of path")
-                        elif 0.5 <= dist < pitch - 0.5 and (ia, ib, "p") not in reported:
+                        elif 0.5 <= dist < (pitch if axis_aligned(s) else pitch / math.sqrt(2)) - 0.5 and (ia, ib, "p") not in reported:
                             reported.add((ia, ib, "p"))
                             rep.add(level, "parallel-too-close",
-                                    f"{label(by_id[ia])} and {label(by_id[ib])} run side by side {dist:.1f} px apart (minimum {pitch:g})")
+                                    f"{label(by_id[ia])} and {label(by_id[ib])} run side by side {dist:.1f} px apart (minimum {pitch if axis_aligned(s) else pitch / math.sqrt(2):.1f} for this direction)")
                         continue
                     p = intersection(s, t)
                     if p is None:
@@ -578,6 +660,17 @@ def check_file(path, mode, pitch, allow_packages):
     if not straight:
         rep.info.append("not checked on curved arrows: shared pieces of path and parallel spacing")
     return rep
+
+
+def plantroute_like(k):
+    """Straight pieces only, every one at a multiple of 45 degrees: how plantroute draws (rounded corners aside)."""
+    if k.curved:
+        return False
+    for s in k.segments(True):
+        a = abs(math.degrees(seg_angle(*s))) % 45
+        if min(a, 45 - a) > 1.0:
+            return False
+    return True
 
 
 def name(sc, ident):

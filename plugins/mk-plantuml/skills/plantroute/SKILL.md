@@ -18,7 +18,7 @@ placement of the boxes (that comes from PlantUML).
 
 - `plantroute` is a bare command while this plugin is enabled: the plugin's `bin/plantroute` launcher is on the `PATH` of
   the Bash tool. It builds the Rust source in the plugin's `plantroute/` folder on the first call (about a minute, build
-  messages on stderr) and only checks that the build is up to date afterwards. A `plantroute` the user installed
+  messages on stderr; give the Bash call a long timeout for that first call, the build can approach two minutes on a small machine, and it needs access to crates.io, which a restricted network or sandbox may refuse) and only checks that the build is up to date afterwards. A `plantroute` the user installed
   themselves comes first on the `PATH` and is used instead; `PLANTROUTE_BIN` points the launcher at another binary.
 - The launcher exits with 127 and says why when `cargo` is missing or the build fails: it needs Rust 1.85 or newer
   (https://rustup.rs). Tell the user that, do not look for another source of the program. macOS and Linux only (it is a
@@ -51,9 +51,11 @@ Never edit the `.puml` to make `plantroute` succeed unless the user asks for it;
 | Exit code | Meaning | What to do |
 | --------- | ------- | ---------- |
 | 0 | every diagram was written | go to step 4 |
-| 1 | at least one diagram failed, nothing is written for it | quote the message (for example `pas de passage pour A -> B`), run again with `-v` if the reason is not clear, and offer a larger `--pitch` change, another `--engine`, or reorganising that part of the diagram; do not claim success |
+| 1 | at least one diagram failed, nothing is written for it | quote the message. `PlantUML refuse ce diagramme : ...` is a syntax error in the source: point at the line it gives. `pas de passage pour A -> B` means the arrow found no way through: run again with `-v` if it is not clear, and offer a **smaller** `--pitch` (6 is the minimum; a larger one makes routing harder), another `--engine`, or reorganising that part of the diagram. Do not claim success |
 | 2 | bad argument, missing file, PlantUML not found | fix the command or tell the user what is missing |
 | 127 | from the launcher: no `cargo`, or the build failed | tell the user what the launcher printed (Rust 1.85 or newer is needed) |
+
+With several files, a file that cannot be read stops the whole run (exit 2): the files after it are not processed, so run them again.
 
 The line printed per diagram gives the number of arrows, the crossings (all at 90 degrees), the length against the
 floor the arrows would have alone, and whether the boxes had to be spread. Warnings (`attention : ...`) are repeated to

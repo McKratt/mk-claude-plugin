@@ -1,0 +1,49 @@
+@startuml
+left to right direction
+interface Repository<T> {
+  +save(T)
+  +findById(id)
+}
+abstract class Entity {
+  #id: UUID
+}
+class Order {
+  -lines: List
+  +total(): Money
+}
+class OrderLine {
+  -qty: int
+}
+class Product {
+  -price: Money
+}
+class Customer {
+  -name: String
+}
+enum Status {
+  NEW
+  PAID
+}
+class OrderService {
+  +place()
+}
+class OrderRepository
+class Money
+note right of Order : agrégat racine
+Entity <|-- Order
+Entity <|-- Product
+Entity <|-- Customer
+Repository <|.. OrderRepository
+Order "1" *-- "n" OrderLine : contient
+OrderLine --> "1" Product
+Order --> Customer : passée par
+Order --> Status
+OrderService --> OrderRepository
+OrderService ..> Order : crée
+OrderService ..> Customer
+OrderRepository ..> Order
+Order ..> Money
+Product --> Money
+OrderLine ..> Money
+Order --> Order : dupliquée de
+@enduml

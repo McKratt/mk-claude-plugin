@@ -117,7 +117,7 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual(self.codes(r), [])
         self.assertIn("1 crossings between arrows", r.info)
         oblique = svg(A + B + C + D + link("lnk1", "ent1", "ent2", "M80,100 L220,100") + link("lnk2", "ent1", "ent3", "M120,60 L180,140"))
-        self.assertIn("oblique-crossing", self.codes(self.check(oblique), "ERROR"))
+        self.assertIn("oblique-crossing", self.codes(self.check(oblique, mode="strict"), "ERROR"))
 
     def test_rounded_corners_do_not_count_as_oblique_segments(self):
         d1 = "M80,35 L140,35 Q150,35 150,45 L150,100"
@@ -170,6 +170,47 @@ class CheckerTest(unittest.TestCase):
         on_the_arrow = svg(A + B + C + D + link("lnk1", "ent1", "ent2", "M80,35 L220,35") +
                            link("lnk2", "ent3", "ent4", "M80,155 L220,155", label.format(t=' transform="translate(120,38)"')))
         self.assertEqual(self.codes(self.check(on_the_arrow), "ERROR"), ["through-text"])
+
+    # ---- robustness, spacing of diagonals, mode choice
+
+    def test_malformed_numbers_never_crash_the_checker(self):
+        for body in (link("lnk1", "ent1", "ent2", "80,35 220,35"), link("lnk1", "ent1", "ent2", "M80,35 L220"),
+                     link("lnk1", "ent1", "ent2", "M80,35 L220,35", '<polygon points="1,2,3,x"/>'),
+                     '<g transform="translate(10px,5) rotate(a)">' + A + "</g>"):
+            r = self.check(svg(A + B + body))
+            self.assertNotIn("internal", self.codes(r), body)
+
+    def test_one_bad_file_does_not_hide_the_others(self):
+        good = Path(self.tmp.name) / "good.svg"
+        good.write_text(svg(A + B + link("lnk1", "ent1", "ent2", "M80,35 L220,35")))
+        reports = [check_svg.check_file(Path(self.tmp.name) / "missing.svg", "auto", 6.0, False),
+                   check_svg.check_file(good, "auto", 6.0, False)]
+        self.assertEqual(self.codes(reports[0]), ["unreadable"])
+        self.assertEqual(self.codes(reports[1]), [])
+
+    def test_diagonal_parallels_need_only_pitch_over_root_two(self):
+        # 45-degree arrows 4.9 px apart: fine for pitch 6 (6/1.414 = 4.24), too close for pitch 10 (7.07)
+        text = svg(A + B + C + D + link("lnk1", "ent1", "ent4", "M80,50 L200,170") + link("lnk2", "ent1", "ent4", "M83.5,46.5 L203.5,166.5"))
+        self.assertEqual(self.codes(self.check(text, pitch=6.0)), [])
+        self.assertIn("parallel-too-close", self.codes(self.check(text, pitch=10.0), "ERROR"))
+
+    def test_auto_mode_is_strict_only_for_plantroute_like_arrows(self):
+        wobbly = svg(A + B + C + D + link("lnk1", "ent1", "ent2", "M80,100 L220,100") + link("lnk2", "ent1", "ent3", "M120,60 L180,140"))
+        r = self.check(wobbly)  # M/L only, but 53 degrees: hand-drawn style, not plantroute
+        self.assertEqual(self.codes(r, "ERROR"), [])
+        self.assertIn("oblique-crossing", self.codes(r, "WARN"))
+        self.assertIn("oblique-crossing", self.codes(self.check(wobbly, mode="strict"), "ERROR"))
+
+    def test_findings_are_capped_per_code(self):
+        lines = "".join(link(f"l{i}", "ent1", "ent2", f"M80,{20 + i} L220,{20 + i}") for i in range(40))
+        r = self.check(svg(A + B + lines, height=200))
+        self.assertLessEqual(len(r.findings), 25)
+        self.assertTrue(any("more of these" in f["message"] for f in r.findings))
+        self.assertTrue(r.errors)
+
+    def test_dangling_arrows_are_folded_per_missing_box(self):
+        r = self.check(svg(A + B + link("l1", "ent1", "ent9", "M80,30 L220,30") + link("l2", "ent2", "ent9", "M220,50 L80,50")))
+        self.assertEqual(self.codes(r, "WARN"), ["dangling-arrow"])
 
     # ---- curves, as PlantUML draws them
 
