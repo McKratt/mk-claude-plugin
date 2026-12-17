@@ -3,7 +3,7 @@ tags: [negative]
 plugins: [../../../mk-plantuml]
 max_turns: 5
 timeout_seconds: 120
-allowed_tools: [Agent, Read, Glob, Grep]
+allowed_tools: [Skill, Agent, Read, Glob, Grep]
 ---
 
 Write a Mermaid flowchart for the login of a web application: the user enters credentials, the server checks them, then

@@ -4,15 +4,44 @@
 # The first call compiles the program (needs Rust 1.85 or newer: cargo); later calls only check that it is up to date.
 # The build goes to a cache folder, not to the plugin folder, which is replaced on every plugin update.
 # A plantroute installed by the user (`cargo install --path .`) comes earlier on the PATH and is used instead.
+# PLANTROUTE_BIN (an absolute path) makes the launcher run that binary and skip the build.
 set -eu
 
 if [ -n "${PLANTROUTE_BIN:-}" ]; then
+  case "$PLANTROUTE_BIN" in
+    /*) ;;
+    *) echo "plantroute: PLANTROUTE_BIN must be an absolute path, not '$PLANTROUTE_BIN'." >&2; exit 127 ;;
+  esac
+  if [ ! -x "$PLANTROUTE_BIN" ] || [ -d "$PLANTROUTE_BIN" ]; then
+    echo "plantroute: PLANTROUTE_BIN='$PLANTROUTE_BIN' is not an executable file." >&2
+    exit 127
+  fi
+  bin_dir=$(CDPATH= cd -- "$(dirname -- "$PLANTROUTE_BIN")" && pwd -P)
+  me_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+  if [ "$bin_dir" = "$me_dir" ] && [ "$(basename -- "$PLANTROUTE_BIN")" = "$(basename -- "$0")" ]; then
+    echo "plantroute: PLANTROUTE_BIN points at this launcher; it must be a built plantroute." >&2
+    exit 127
+  fi
   exec "$PLANTROUTE_BIN" "$@"
 fi
 
-here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+# Follow symbolic links so that the source is found when the launcher is called through a link.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink -- "$self")
+  case "$link" in
+    /*) self=$link ;;
+    *) self=$(dirname -- "$self")/$link ;;
+  esac
+done
+here=$(CDPATH= cd -- "$(dirname -- "$self")" && pwd -P)
 manifest="$here/../plantroute/Cargo.toml"
 target="${PLANTROUTE_TARGET_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/mk-plantuml/target}"
+
+if [ ! -f "$manifest" ]; then
+  echo "plantroute: the Rust source was not found ($manifest). The launcher must stay next to the plantroute/ folder of the plugin." >&2
+  exit 127
+fi
 
 if ! command -v cargo >/dev/null 2>&1; then
   echo "plantroute: cargo not found. Install Rust 1.85 or newer (https://rustup.rs) to build plantroute from $here/../plantroute," >&2
@@ -22,7 +51,7 @@ fi
 
 # Build messages go to stderr: stdout stays the program's own (plantroute - < in.puml > out.svg).
 if ! cargo build --release --quiet --manifest-path "$manifest" --target-dir "$target" >&2; then
-  echo "plantroute: the build failed (see above). Rust 1.85 or newer is required." >&2
+  echo "plantroute: the build failed (see above). Rust 1.85 or newer is required, and crates.io must be reachable the first time." >&2
   exit 127
 fi
 
