@@ -7,7 +7,7 @@ A Claude Code marketplace (`mckratt-plugins`) with three plugins for Java projec
 | `mk-java` | | Java skills and agents shared by the other plugins |
 | `mk-spring` | `mk-java` | Spring Boot skills and agents |
 | `mk-helidon` | `mk-java` | Helidon SE 4.x (LTS) skills and agent |
-| `mk-plantuml` | | Verification of the SVG files generated from PlantUML diagrams: a hook and an agent |
+| `mk-plantuml` | | Runs `plantroute` (skill) and verifies the SVG files generated from PlantUML diagrams (hook and agent) |
 
 ## Contents
 
@@ -23,6 +23,7 @@ A Claude Code marketplace (`mckratt-plugins`) with three plugins for Java projec
 | `mk-spring` | Agent | `spring-testing-reviewer` | `mk-spring:spring-testing-reviewer` | Read-only review of the tests of a Spring Boot codebase against the `spring-testing` and `java-testing` rules |
 | `mk-helidon` | Skill | `hexagonal-helidon` | `/mk-helidon:hexagonal-helidon` | Structure a Helidon SE 4.x (LTS) / Java 25 project following the same book, wired by hand without a container |
 | `mk-helidon` | Agent | `helidon-hexagonal-reviewer` | `mk-helidon:helidon-hexagonal-reviewer` | Read-only review of a Helidon codebase against the `hexagonal-helidon` rules |
+| `mk-plantuml` | Skill | `plantroute` | `/mk-plantuml:plantroute` | Runs the `plantroute` CLI on `.puml` files (PlantUML places the boxes, plantroute recomputes every arrow and writes `NAME.routed.svg`), explains its exit code and options, then has `plantuml-svg-checker` verify the result |
 | `mk-plantuml` | Agent | `plantuml-svg-checker` | `mk-plantuml:plantuml-svg-checker` | Read-only verification of an SVG just generated from a PlantUML diagram (`plantuml -tsvg`, [`plantroute`](#plantuml-svg-verification)): error picture, size and viewBox, overlapping boxes, arrows that overlap, cross a box, a package, a title or a label, or cross obliquely, then a look at the rendered picture. Launched after each generation by a hook of the plugin |
 
 ## Install
@@ -49,7 +50,12 @@ and install the new ones.
 
 ## PlantUML SVG verification
 
-The `mk-plantuml` plugin checks every SVG generated from a PlantUML diagram. It has three parts:
+The `mk-plantuml` plugin runs the `plantroute` CLI and checks every SVG generated from a PlantUML diagram. It has four parts:
+
+- **A skill**, `/mk-plantuml:plantroute`: the part that **runs** the CLI. It checks that `plantroute` and PlantUML are
+  available, runs `plantroute` on the `.puml` files (options, exit codes, limits), then hands the written
+  `*.routed.svg` to the agent below. The `plantroute` binary itself is not in this repository: install it from its own
+  source with `cargo install --path .` (Rust 1.85 or newer, Java and PlantUML needed to run it).
 
 - **A hook** (`hooks/hooks.json`, a `PostToolUse` hook on `Bash`): after a command that runs `plantuml` with SVG output
   (`-tsvg`, `--svg`, `--format svg`) or `plantroute`, it finds the SVG files the command wrote (the paths it names or
@@ -138,7 +144,7 @@ Each plugin follows [Semantic Versioning](https://semver.org/). Its version live
 - **MINOR**: new skill or agent, backwards-compatible
 - **PATCH**: backwards-compatible fixes and wording improvements
 
-Current versions: `mk-java` `0.2.0`, `mk-spring` `0.1.0`, `mk-helidon` `0.0.6`, `mk-plantuml` `0.1.0` (initial development, anything may change;
+Current versions: `mk-java` `0.2.0`, `mk-spring` `0.1.0`, `mk-helidon` `0.0.6`, `mk-plantuml` `0.2.0` (initial development, anything may change;
 they continue the numbering of the former single plugin `mk-claude-plugin`, last at `0.0.4`).
 
 ## References
