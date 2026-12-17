@@ -56,12 +56,13 @@ The `mk-plantuml` plugin runs the `plantroute` CLI and checks every SVG generate
   available, runs `plantroute` on the `.puml` files (options, exit codes, limits), then hands the written
   `*.routed.svg` to the agent below.
 - **The `plantroute` CLI**: its Rust source is in `plugins/mk-plantuml/plantroute/` (see its own README for what it
-  guarantees and its options) and `plugins/mk-plantuml/bin/plantroute` is a launcher. While the plugin is enabled, Claude
-  Code puts `bin/` on the `PATH` of the Bash tool, so `plantroute file.puml` is a bare command. The first call builds the
-  program with `cargo` (Rust 1.85 or newer, about a minute) into `~/.cache/mk-plantuml/target` and later calls reuse it;
-  running it needs Java and PlantUML (`PLANTUML_JAR`, or `plantuml` on the `PATH`). macOS and Linux (the launcher is a shell
-  script). Outside Claude Code: `plugins/mk-plantuml/bin/plantroute file.puml`, or `cargo install --path plugins/mk-plantuml/plantroute`.
-  A binary is not committed: it would only run on the platform it was built on.
+  guarantees and its options) and `plugins/mk-plantuml/tools/plantroute` is a launcher, run by its path
+  (`"${CLAUDE_PLUGIN_ROOT}/tools/plantroute" file.puml` in the skill, `plugins/mk-plantuml/tools/plantroute file.puml` from a
+  clone). It is in `tools/` and not in `bin/` because claude.ai and Cowork refuse to install a plugin with a top-level `bin/` folder (Claude Code docs, plugin components); whether the program can then run there is not tested. The first call
+  builds the program with `cargo` (Rust 1.85 or newer, about a minute) into `~/.cache/mk-plantuml/target` and later calls
+  reuse it; running it needs Java and PlantUML (`PLANTUML_JAR`, or `plantuml` on the `PATH`). macOS and Linux (the launcher
+  is a shell script). To have a bare `plantroute` command: `cargo install --path plugins/mk-plantuml/plantroute`. A binary
+  is not committed: it would only run on the platform it was built on.
 - **An agent**, `mk-plantuml:plantuml-svg-checker` (read-only except for running the checker and a rasterizer in a
   temporary directory): runs the checker script, looks at the rendered picture when a rasterizer
   (`rsvg-convert`, `inkscape`, ImageMagick, `cairosvg`) is installed, compares the SVG with the `.puml` source, and
@@ -81,8 +82,7 @@ PlantUML draws by itself, which promises none of them; shared pieces of path and
 the report says so. `plantroute` does not promise zero crossings, the shortest length or the best box placement, so
 the checker does not test them.
 
-Limits: `claude.ai` and Cowork do not install a plugin that has a top-level `bin/` folder (Claude Code docs, plugin
-components); the checks are geometric (boxes are tested by their drawn outline, texts by
+Limits: the checks are geometric (boxes are tested by their drawn outline, texts by
 an estimated size) and do not replace looking at the picture; sequence and activity diagrams have no arrows to check.
 
 ## Layout
@@ -94,7 +94,7 @@ plugins/<plugin>/skills/<name>/SKILL.md    # one directory per skill
 plugins/<plugin>/skills/<name>/references/ # supporting files a skill reads on demand (for example templates.md)
 plugins/<plugin>/agents/<name>.md          # one file per subagent
 plugins/<plugin>/scripts/                  # scripts of a plugin (mk-plantuml: the SVG checker)
-plugins/<plugin>/bin/                      # executables put on the PATH of the Bash tool (mk-plantuml: the plantroute launcher)
+plugins/<plugin>/tools/                    # programs a plugin runs by path (mk-plantuml: the plantroute launcher)
 plugins/<plugin>/tests/                    # unit tests of a plugin's scripts (mk-plantuml), run with `python3 -m unittest`
 plugins/<plugin>/evals/<case>/             # eval cases of its skills and agents (prompt.md + graders/), run by `claude plugin eval`
 tests/check_plugin.py                      # static checks: manifests, frontmatter, links, README, eval coverage
@@ -147,13 +147,13 @@ Each plugin follows [Semantic Versioning](https://semver.org/). Its version live
 - **MINOR**: new skill or agent, backwards-compatible
 - **PATCH**: backwards-compatible fixes and wording improvements
 
-Current versions: `mk-java` `0.2.0`, `mk-spring` `0.1.0`, `mk-helidon` `0.0.6`, `mk-plantuml` `0.3.0` (initial development, anything may change;
+Current versions: `mk-java` `0.2.0`, `mk-spring` `0.1.0`, `mk-helidon` `0.0.6`, `mk-plantuml` `0.3.1` (initial development, anything may change;
 they continue the numbering of the former single plugin `mk-claude-plugin`, last at `0.0.4`).
 
 ## References
 
 - Claude Code docs: [Create a plugin](https://code.claude.com/docs/en/plugins/create.md), [Plugins reference](https://code.claude.com/docs/en/plugins-reference.md), [Plugin dependencies](https://code.claude.com/docs/en/plugins/dependencies.md), [Create a marketplace](https://code.claude.com/docs/en/plugin-marketplaces.md), [Host and maintain a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace.md), [Subagents](https://code.claude.com/docs/en/sub-agents.md)
-- Claude Code: [Plugins reference](https://code.claude.com/docs/en/plugins/manifest-reference.md) (`${CLAUDE_PLUGIN_ROOT}` in agent content), [Plugin components](https://code.claude.com/docs/en/plugins/components.md) (`bin/` on the `PATH`)
+- Claude Code: [Plugins reference](https://code.claude.com/docs/en/plugins/manifest-reference.md) (`${CLAUDE_PLUGIN_ROOT}` in agent content)
 - Tom Hombergs, *Get Your Hands Dirty on Clean Architecture* (Packt): package layout of the first edition, as in the book repository [`thombergs/buckpal`, branch `single-module`](https://github.com/thombergs/buckpal/tree/single-module)
 - Vaughn Vernon, *Implementing Domain-Driven Design* (Addison-Wesley, 2013): application services vs. domain services
 - Java interface naming: [Baeldung, Java interface naming conventions](https://www.baeldung.com/java-interface-naming-conventions)
