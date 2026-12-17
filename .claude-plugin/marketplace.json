@@ -1,6 +1,6 @@
 {
   "name": "mckratt-plugins",
-  "description": "McKratt's Claude Code plugins for Java projects (Spring Boot, Helidon SE)",
+  "description": "McKratt's Claude Code plugins for Java projects (Spring Boot, Helidon SE) and PlantUML diagrams",
   "owner": {
     "name": "McKratt"
   },
@@ -19,6 +19,11 @@
       "name": "mk-helidon",
       "source": "./plugins/mk-helidon",
       "description": "Helidon SE 4.x (LTS) skills and agent: hexagonal architecture wired without a container, architecture reviewer"
+    },
+    {
+      "name": "mk-plantuml",
+      "source": "./plugins/mk-plantuml",
+      "description": "Checks every SVG generated from a PlantUML diagram: a hook notices the generation and launches the plantuml-svg-checker agent, which runs a standard-library Python checker (error picture, size and viewBox, boxes, arrows that overlap, cross a box or a label, or cross obliquely) and looks at the rendered picture; made for plantroute output, works on plain PlantUML"
     }
   ]
 }

@@ -1,12 +1,13 @@
 # mk-claude-plugin
 
-A Claude Code marketplace (`mckratt-plugins`) with three plugins for Java projects:
+A Claude Code marketplace (`mckratt-plugins`) with three plugins for Java projects and one for PlantUML diagrams:
 
 | Plugin | Depends on | Contents |
 | ------ | ---------- | -------- |
 | `mk-java` | | Java skills and agents shared by the other plugins |
 | `mk-spring` | `mk-java` | Spring Boot skills and agents |
 | `mk-helidon` | `mk-java` | Helidon SE 4.x (LTS) skills and agent |
+| `mk-plantuml` | | Verification of the SVG files generated from PlantUML diagrams: a hook and an agent |
 
 ## Contents
 
@@ -22,6 +23,7 @@ A Claude Code marketplace (`mckratt-plugins`) with three plugins for Java projec
 | `mk-spring` | Agent | `spring-testing-reviewer` | `mk-spring:spring-testing-reviewer` | Read-only review of the tests of a Spring Boot codebase against the `spring-testing` and `java-testing` rules |
 | `mk-helidon` | Skill | `hexagonal-helidon` | `/mk-helidon:hexagonal-helidon` | Structure a Helidon SE 4.x (LTS) / Java 25 project following the same book, wired by hand without a container |
 | `mk-helidon` | Agent | `helidon-hexagonal-reviewer` | `mk-helidon:helidon-hexagonal-reviewer` | Read-only review of a Helidon codebase against the `hexagonal-helidon` rules |
+| `mk-plantuml` | Agent | `plantuml-svg-checker` | `mk-plantuml:plantuml-svg-checker` | Read-only verification of an SVG just generated from a PlantUML diagram (`plantuml -tsvg`, [`plantroute`](#plantuml-svg-verification)): error picture, size and viewBox, overlapping boxes, arrows that overlap, cross a box, a package, a title or a label, or cross obliquely, then a look at the rendered picture. Launched after each generation by a hook of the plugin |
 
 ## Install
 
@@ -32,6 +34,7 @@ it as a dependency:
 /plugin marketplace add McKratt/mk-claude-plugin
 /plugin install mk-spring@mckratt-plugins
 /plugin install mk-helidon@mckratt-plugins
+/plugin install mk-plantuml@mckratt-plugins     # independent of the Java plugins
 ```
 
 To share it with everyone working in a repository, run from that repository's shell and commit the `.claude/settings.json` they write:
@@ -44,14 +47,47 @@ claude plugin install mk-spring@mckratt-plugins --scope project   # or mk-helido
 The former single plugin `mk-claude-plugin` no longer exists: uninstall it (`/plugin uninstall mk-claude-plugin@mckratt-plugins`)
 and install the new ones.
 
+## PlantUML SVG verification
+
+The `mk-plantuml` plugin checks every SVG generated from a PlantUML diagram. It has three parts:
+
+- **A hook** (`hooks/hooks.json`, a `PostToolUse` hook on `Bash`): after a command that runs `plantuml` with SVG output
+  (`-tsvg`, `--svg`, `--format svg`) or `plantroute`, it finds the SVG files the command wrote (the paths it names or
+  prints, plus `.svg` files written in the last 3 minutes in the folders involved) and adds a note to the conversation
+  naming them and the agent below. The hook never blocks a command and stays silent for every other command.
+- **An agent**, `mk-plantuml:plantuml-svg-checker` (read-only except for running the checker and a rasterizer in a
+  temporary directory): runs the checker script, looks at the rendered picture when a rasterizer
+  (`rsvg-convert`, `inkscape`, ImageMagick, `cairosvg`) is installed, compares the SVG with the `.puml` source, and
+  reports **PASS**, **FAIL** or **INCONCLUSIVE** per file with what it could not verify. Its description asks Claude to
+  use it proactively, so it also runs after SVG generation that the hook cannot see (an MCP tool, a script).
+- **A checker script**, `scripts/check_svg.py` (Python 3, standard library only), usable alone:
+  `python3 plugins/mk-plantuml/scripts/check_svg.py diagram.svg` (exit code 0 without error, 1 with at least one).
+
+What the checker looks at: the file is a well-formed SVG and not PlantUML's error picture (no `data-diagram-type`, and
+texts such as `Syntax Error?` and `[From file.puml (line N) ]`, as drawn by PlantUML 1.2026.10); it has a size and a
+viewBox and nothing is clipped; boxes do not overlap; every arrow joins boxes that exist; and, for diagrams with arrows,
+the guarantees of the `plantroute` CLI: no two arrows share a piece of path, parallel arrows are at least 6 px apart
+(`--pitch` raises that), no arrow goes through a box, a package, a title or a label it does not concern
+(`--allow-through-packages` lifts the package rule), arrows cross only at right angles. These rules are **errors** on
+straight-line arrows, which is how `plantroute` writes them (rounded corners included), and **warnings** on the curves
+PlantUML draws by itself, which promises none of them; shared pieces of path and spacing cannot be tested on curves and
+the report says so. `plantroute` does not promise zero crossings, the shortest length or the best box placement, so
+the checker does not test them.
+
+Limits: the hook sees `Bash` commands only; the checks are geometric (boxes are tested by their drawn outline, texts by
+an estimated size) and do not replace looking at the picture; sequence and activity diagrams have no arrows to check.
+To turn the hook off, disable the plugin or override it in your own settings; the agent and the script stay usable by hand.
+
 ## Layout
 
 ```
-.claude-plugin/marketplace.json            # makes this repository a marketplace listing the three plugins
+.claude-plugin/marketplace.json            # makes this repository a marketplace listing the plugins
 plugins/<plugin>/.claude-plugin/plugin.json # manifest of each plugin (name, version, dependencies)
 plugins/<plugin>/skills/<name>/SKILL.md    # one directory per skill
 plugins/<plugin>/skills/<name>/references/ # supporting files a skill reads on demand (for example templates.md)
 plugins/<plugin>/agents/<name>.md          # one file per subagent
+plugins/<plugin>/hooks/hooks.json          # hooks of a plugin (mk-plantuml); their scripts live in plugins/<plugin>/scripts/
+plugins/<plugin>/tests/                    # unit tests of a plugin's scripts (mk-plantuml), run with `python3 -m unittest`
 plugins/<plugin>/evals/<case>/             # eval cases of its skills and agents (prompt.md + graders/), run by `claude plugin eval`
 tests/check_plugin.py                      # static checks: manifests, frontmatter, links, README, eval coverage
 examples/                                  # runnable Spring Boot and Helidon projects that follow the skills, built by CI
@@ -73,7 +109,8 @@ Two levels, both run by the [`plugin`](.github/workflows/plugin.yml) workflow:
 
 - **Static checks** (free, every push): `claude plugin validate` on the marketplace and each plugin, and
   `python3 tests/check_plugin.py`. The script fails if a skill or agent has no eval case tagged with its name, if a
-  plugin has no case tagged `negative`, or if a case does not load its plugin and the plugin's dependencies.
+  plugin has no case tagged `negative`, or if a case does not load its plugin and the plugin's dependencies. The unit
+  tests of `mk-plantuml` (its checker script and its hook) run there too.
 - **Evals** (real Claude sessions, on pull requests and on demand, one matrix job per plugin): one directory per case
   under `plugins/<plugin>/evals/`, with the prompt in `prompt.md` and one grader per file in `graders/` (mostly
   regexes on the answer, an LLM rubric where a regex cannot judge). In the `prompt.md` frontmatter, `tags` names the
@@ -85,6 +122,7 @@ Two levels, both run by the [`plugin`](.github/workflows/plugin.yml) workflow:
 
 ```bash
 python3 tests/check_plugin.py
+python3 -m unittest discover -s plugins/mk-plantuml/tests -v    # checker and hook of mk-plantuml (no Java, no PlantUML needed)
 claude plugin eval . --eval-dir plugins/mk-spring/evals --scaffold --no-publish     # one plugin, 3 runs per case, with and without it
 claude plugin eval . --eval-dir plugins/mk-spring/evals --scaffold --no-publish --case 'spring-testing-*' --runs 1 --ablation none   # quick iteration
 ```
@@ -100,12 +138,13 @@ Each plugin follows [Semantic Versioning](https://semver.org/). Its version live
 - **MINOR**: new skill or agent, backwards-compatible
 - **PATCH**: backwards-compatible fixes and wording improvements
 
-Current versions: `mk-java` `0.2.0`, `mk-spring` `0.1.0`, `mk-helidon` `0.0.6` (initial development, anything may change;
+Current versions: `mk-java` `0.2.0`, `mk-spring` `0.1.0`, `mk-helidon` `0.0.6`, `mk-plantuml` `0.1.0` (initial development, anything may change;
 they continue the numbering of the former single plugin `mk-claude-plugin`, last at `0.0.4`).
 
 ## References
 
 - Claude Code docs: [Create a plugin](https://code.claude.com/docs/en/plugins/create.md), [Plugins reference](https://code.claude.com/docs/en/plugins-reference.md), [Plugin dependencies](https://code.claude.com/docs/en/plugins/dependencies.md), [Create a marketplace](https://code.claude.com/docs/en/plugin-marketplaces.md), [Host and maintain a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace.md), [Subagents](https://code.claude.com/docs/en/sub-agents.md)
+- Claude Code: [Hooks reference](https://code.claude.com/docs/en/hooks.md) (`PostToolUse`, `additionalContext`, plugin `hooks/hooks.json`), [Plugins reference](https://code.claude.com/docs/en/plugins/manifest-reference.md) (`${CLAUDE_PLUGIN_ROOT}` in hooks and agent content)
 - Tom Hombergs, *Get Your Hands Dirty on Clean Architecture* (Packt): package layout of the first edition, as in the book repository [`thombergs/buckpal`, branch `single-module`](https://github.com/thombergs/buckpal/tree/single-module)
 - Vaughn Vernon, *Implementing Domain-Driven Design* (Addison-Wesley, 2013): application services vs. domain services
 - Java interface naming: [Baeldung, Java interface naming conventions](https://www.baeldung.com/java-interface-naming-conventions)
