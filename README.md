@@ -1,6 +1,6 @@
 # mk-claude-plugin
 
-A Claude Code marketplace (`mckratt-plugins`) with three plugins for Java projects and one for PlantUML diagrams:
+A Claude Code marketplace (`mckratt-plugins`) with three plugins for Java projects and one for PlantUML diagrams. Each plugin has a `README.md` at its root that describes it in detail and explains how to install and use it ([`mk-java`](plugins/mk-java/README.md), [`mk-spring`](plugins/mk-spring/README.md), [`mk-helidon`](plugins/mk-helidon/README.md), [`mk-plantuml`](plugins/mk-plantuml/README.md)):
 
 | Plugin | Depends on | Contents |
 | ------ | ---------- | -------- |
@@ -50,46 +50,16 @@ and install the new ones.
 
 ## PlantUML SVG verification
 
-The `mk-plantuml` plugin runs the `plantroute` CLI and checks every SVG generated from a PlantUML diagram. It has four parts:
-
-- **A skill**, `/mk-plantuml:plantroute`: the part that **runs** the CLI. It checks that `plantroute` and PlantUML are
-  available, runs `plantroute` on the `.puml` files (options, exit codes, limits), then hands the written
-  `*.routed.svg` to the agent below.
-- **The `plantroute` CLI**: its Rust source is in `plugins/mk-plantuml/plantroute/` (see its own README for what it
-  guarantees and its options) and `plugins/mk-plantuml/tools/plantroute` is a launcher, run by its path
-  (`"${CLAUDE_PLUGIN_ROOT}/tools/plantroute" file.puml` in the skill, `plugins/mk-plantuml/tools/plantroute file.puml` from a
-  clone). It is in `tools/` and not in `bin/` because claude.ai and Cowork refuse to install a plugin with a top-level `bin/` folder (Claude Code docs, plugin components); whether the program can then run there is not tested. The first call
-  builds the program with `cargo` (Rust 1.85 or newer, about a minute) into `~/.cache/mk-plantuml/target` and later calls
-  reuse it; running it needs Java and PlantUML (`PLANTUML_JAR`, or `plantuml` on the `PATH`). macOS and Linux (the launcher
-  is a shell script). To have a bare `plantroute` command: `cargo install --path plugins/mk-plantuml/plantroute`. A binary
-  is not committed: it would only run on the platform it was built on.
-- **An agent**, `mk-plantuml:plantuml-svg-checker` (read-only except for running the checker and a rasterizer in a
-  temporary directory): runs the checker script, looks at the rendered picture when a rasterizer
-  (`rsvg-convert`, `inkscape`, ImageMagick, `cairosvg`) is installed, compares the SVG with the `.puml` source, and
-  reports **PASS**, **FAIL** or **INCONCLUSIVE** per file with what it could not verify. Its description asks Claude to
-  use it proactively after any SVG generation (`plantuml -tsvg`, an MCP tool, a script), not only after the skill.
-- **A checker script**, `scripts/check_svg.py` (Python 3, standard library only), usable alone:
-  `python3 plugins/mk-plantuml/scripts/check_svg.py diagram.svg` (exit code 0 without error, 1 with at least one).
-
-What the checker looks at: the file is a well-formed SVG and not PlantUML's error picture (no `data-diagram-type`, and
-texts such as `Syntax Error?` and `[From file.puml (line N) ]`, as drawn by PlantUML 1.2026.10); it has a size and a
-viewBox and nothing is clipped; boxes do not overlap; every arrow joins boxes that exist; and, for diagrams with arrows,
-the guarantees of the `plantroute` CLI: no two arrows share a piece of path, parallel arrows are at least 6 px apart
-(`--pitch` raises that), no arrow goes through a box, a package, a title or a label it does not concern
-(`--allow-through-packages` lifts the package rule), arrows cross only at right angles. These rules are **errors** on
-straight-line arrows, which is how `plantroute` writes them (rounded corners included), and **warnings** on the curves
-PlantUML draws by itself, which promises none of them; shared pieces of path and spacing cannot be tested on curves and
-the report says so. `plantroute` does not promise zero crossings, the shortest length or the best box placement, so
-the checker does not test them.
-
-Limits: the checks are geometric (boxes are tested by their drawn outline, texts by
-an estimated size) and do not replace looking at the picture; sequence and activity diagrams have no arrows to check.
+The `mk-plantuml` plugin runs the `plantroute` CLI (Rust source and a launcher, built on first use), then checks every SVG
+generated from a PlantUML diagram with an agent and a Python script. Requirements, install, options, guarantees and
+limits are in [its README](plugins/mk-plantuml/README.md).
 
 ## Layout
 
 ```
 .claude-plugin/marketplace.json            # makes this repository a marketplace listing the plugins
 plugins/<plugin>/.claude-plugin/plugin.json # manifest of each plugin (name, version, dependencies)
+plugins/<plugin>/README.md                 # what the plugin contains, how to install and use it (English; update it with the plugin)
 plugins/<plugin>/skills/<name>/SKILL.md    # one directory per skill
 plugins/<plugin>/skills/<name>/references/ # supporting files a skill reads on demand (for example templates.md)
 plugins/<plugin>/agents/<name>.md          # one file per subagent
@@ -136,7 +106,7 @@ claude plugin eval . --eval-dir plugins/mk-spring/evals --scaffold --no-publish 
 claude plugin eval . --eval-dir plugins/mk-spring/evals --scaffold --no-publish --case 'spring-testing-*' --runs 1 --ablation none   # quick iteration
 ```
 
-When adding a skill or agent, add at least one eval case tagged with its name.
+When adding a skill or agent, add at least one eval case tagged with its name and mention it in the README of its plugin (`check_plugin.py` fails otherwise). Keep each plugin README up to date when the plugin changes.
 
 ## Versioning
 

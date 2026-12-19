@@ -134,6 +134,17 @@ def check_readme(plugin_name, components):
             error(ROOT / "README.md", f"the Contents table does not list `{name}` under `{plugin_name}`")
 
 
+def check_plugin_readme(plugin, components):
+    readme = plugin / "README.md"
+    if not readme.is_file():
+        error(plugin, "no README.md at the root of the plugin")
+        return
+    text = readme.read_text(encoding="utf-8")
+    for name in components:
+        if f"`{name}`" not in text:
+            error(readme, f"does not mention `{name}`")
+
+
 def check_evals(plugin, dependencies, components):
     """The eval runs from the repository root, so each case loads its plugin and the plugin's dependencies itself."""
     evals = plugin / "evals"
@@ -195,6 +206,7 @@ def main():
         dependencies = [plugins[d] for d in manifest.get("dependencies", []) if d in plugins]
         components = check_skills(plugin) + check_agents(plugin)
         check_readme(name, components)
+        check_plugin_readme(plugin, components)
         covered = check_evals(plugin, dependencies, components)
         print(name)
         for component in components:
