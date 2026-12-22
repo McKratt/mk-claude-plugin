@@ -12,6 +12,10 @@ updates:
       maven-minor-and-patch:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
+    # Helidon 27+ needs a newer JDK than the Java 25 we target: stay on the 4.x LTS line.
+    ignore:
+      - dependency-name: "io.helidon*"
+        update-types: ["version-update:semver-major"]
 
   # Eval fixtures are kept apart so their PRs do not mix with the examples.
   - package-ecosystem: maven
@@ -24,6 +28,10 @@ updates:
     groups:
       eval-fixtures-minor-and-patch:
         update-types: [minor, patch]
+    # Helidon 27+ needs a newer JDK than the Java 25 we target: stay on the 4.x LTS line.
+    ignore:
+      - dependency-name: "io.helidon*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: cargo
     directory: /plugins/mk-plantuml/plantroute
