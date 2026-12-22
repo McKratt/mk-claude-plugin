@@ -13,6 +13,26 @@ updates:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
 
+  # Eval fixtures are never built in CI: kept apart so their PRs do not mix with the examples.
+  - package-ecosystem: maven
+    directories:
+      - /plugins/mk-java/evals/*/fixture
+      - /plugins/mk-spring/evals/*/fixture
+      - /plugins/mk-helidon/evals/*/fixture
+    schedule:
+      interval: weekly
+    groups:
+      eval-fixtures-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /plugins/mk-plantuml/plantroute
+    schedule:
+      interval: weekly
+    groups:
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
