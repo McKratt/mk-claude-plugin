@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.0.0</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
     <groupId>com.acme</groupId>
@@ -62,7 +62,7 @@
         <dependency>
             <groupId>org.wiremock.integrations</groupId>
             <artifactId>wiremock-spring-boot</artifactId>
-            <version>4.0.9</version>
+            <version>4.4.5</version>
             <scope>test</scope>
         </dependency>
         <!-- spring-cloud-contract-wiremock is deliberately absent: ShippingFailureIT uses @AutoConfigureWireMock, part of the seeded violation -->
