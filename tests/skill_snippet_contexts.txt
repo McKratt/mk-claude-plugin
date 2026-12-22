@@ -1,0 +1,284 @@
+# The code around each Java snippet of a SKILL.md, so that CI compiles it (see check_skill_templates.py).
+# `=== <skill> | <text found in that snippet only>`, then a Java file where $IMPORTS and $BODY are the snippet's imports
+# and code; $HEAD and $TAIL are its code before and after the first blank line.
+=== java25 | public record OrderLine
+import java.util.Objects;
+$BODY
+record Money() { Money multiply(int quantity) { return this; } }
+=== java25 | public sealed interface Shape
+$BODY
+=== java25 | double area(Shape shape)
+class Snippet {
+$BODY
+}
+sealed interface Shape {
+    record Circle(double radius) implements Shape {}
+    record Rectangle(double width, double height) implements Shape {}
+    record Triangle(double base, double height) implements Shape {}
+}
+=== java25 | // Old
+class Snippet { void run(Object obj) {
+$BODY
+} }
+=== java25 | String describe(Object obj)
+class Snippet {
+$BODY
+}
+=== java25 | String quadrant(Object obj)
+class Snippet {
+$BODY
+}
+=== java25 | // Ignore record components
+class Snippet {
+    record Point(int x, int y) {}
+    static class SomeCloseable implements AutoCloseable {
+        static SomeCloseable open() { return new SomeCloseable(); }
+        public void close() {}
+    }
+    void doWork() {}
+    void run(Object obj, java.util.List<String> list) {
+        int count = 0;
+$BODY
+    }
+}
+=== java25 | int numLetters
+class Snippet {
+    enum Day { MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY }
+    int computeBonus() { return 0; }
+    void run(Day day, char grade) {
+$BODY
+    }
+}
+=== java25 | String json =
+class Snippet { void run(String orderId) {
+$BODY
+} }
+=== java25 | class ValidatedOrder
+import java.util.List;
+import java.util.Objects;
+$BODY
+abstract class BaseOrder { BaseOrder(String id) {} }
+record OrderLine() {}
+=== java25 | import module java.base
+$IMPORTS
+class Snippet { void run() {
+$BODY
+} }
+=== java25 | void main()
+//nopackage
+$BODY
+=== java25 | // Good: type obvious
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+class Snippet {
+    enum Status { PENDING }
+    record OrderLine() {}
+    record Order(String id, Status status) { List<OrderLine> lines() { return List.of(); } }
+    void process(OrderLine line) {}
+    Object compute() { return 1; }
+    void run(Supplier<Object> service) {
+$BODY
+    }
+}
+=== java25 | var list  = List.of
+import java.util.*;
+class Snippet { void run() {
+$BODY
+} }
+=== java25 | List.copyOf(existingList)
+import java.util.*;
+class Snippet { void run(List<String> existingList, Map<String, String> existingMap) {
+$BODY
+} }
+=== java25 | SequencedCollection<String> items
+import java.util.*;
+class Snippet { void run() {
+$BODY
+} }
+=== java25 | var totals = orders.stream()
+import java.util.List;
+import java.util.stream.Collectors;
+class Snippet {
+    enum Status { PENDING }
+    record Money(long cents) { static final Money ZERO = new Money(0); Money add(Money other) { return other; } }
+    record Order(Status status, Money totalAmount) {}
+    void run(List<Order> orders) {
+$BODY
+    }
+}
+=== java25 | Gatherers.windowFixed
+$IMPORTS
+import java.util.List;
+import java.util.stream.Stream;
+class Snippet {
+    record Result() {}
+    Result fetchRemote(String item) { return new Result(); }
+    void run(List<String> items) {
+$BODY
+    }
+}
+=== java25 | // One virtual thread per task
+import java.util.concurrent.Executors;
+class Snippet {
+    Object fetchFromDatabase(String id) { return id; }
+    Object callExternalService(String url) { return url; }
+    void run(String id, String url) {
+$BODY
+    }
+}
+=== java25 | record UserProfile
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+class Snippet {
+    record User() {}
+    record Order() {}
+    interface UserRepository { User findById(String id); }
+    interface OrderRepository { List<Order> findByUser(String id); }
+    UserRepository userRepository;
+    OrderRepository orderRepository;
+$BODY
+}
+=== java25 | ScopedValue<RequestContext>
+class Snippet {
+    record RequestContext(String traceId, String userId) {}
+$HEAD
+    void handleRequest(Object request) {}
+    void run(String traceId, String userId, Object request) {
+$TAIL
+    }
+}
+=== java25 | class CustomerService
+$IMPORTS
+import java.util.Optional;
+$BODY
+record Customer(@org.jspecify.annotations.Nullable String phone) {}
+interface CustomerRepository { Optional<Customer> findById(String id); Optional<Customer> findByEmail(String email); }
+class CustomerNotFoundException extends RuntimeException { CustomerNotFoundException(String id) { super(id); } }
+=== java-testing | static WireMockExtension
+//test
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static org.assertj.core.api.Assertions.assertThat;
+class Snippet {
+$BODY
+}
+record Notification(String message) {}
+record NotificationClient(String url) { boolean send(Notification notification) { return false; } }
+=== java-testing | var command = new PlaceOrderCommand
+//test
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.BDDMockito.then;
+class Snippet {
+    record PlaceOrderCommand(List<Line> lines) { record Line(String sku, int quantity) {} }
+    record Order(String id) {}
+    interface OrderStore { void save(Order order); }
+    interface OrderPlacement { String placeOrder(PlaceOrderCommand command); }
+    OrderStore orderStore;
+    OrderPlacement placeOrderService;
+$BODY
+}
+=== java-testing | class PlaceOrderServiceTest
+//test
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+$BODY
+interface OrderStore {}
+class PlaceOrderService {}
+=== java-testing | shipped_twice
+//test
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+class Snippet {
+    record CustomerId(String value) {}
+    record Item(String sku, int quantity) {}
+    static class Order {
+        static Order place(CustomerId customer, List<Item> items) { return new Order(); }
+        void ship() {}
+    }
+$BODY
+}
+=== java-testing | import static org.mockito.BDDMockito.given;
+//test
+$IMPORTS
+class Snippet {}
+=== java-testing | given(repository.findById
+//test
+import java.util.Optional;
+import org.springframework.dao.DataAccessException;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.*;
+class Snippet {
+    record Order() {}
+    interface Repository { Optional<Order> findById(String id); Order save(Order order); void delete(Order order); }
+    void run(Repository repository, Order entity) {
+$BODY
+    }
+}
+=== java-testing | assertThat(results)
+//test
+import java.util.List;
+import java.util.Optional;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
+class Snippet {
+    enum Status { PENDING }
+    interface Order { String getId(); Status getStatus(); }
+    interface Service { Order findById(String id); }
+    void run(List<Order> results, Service service, Optional<Order> result, Order order, Order expectedOrder) {
+$BODY
+    }
+}
+=== spring-testing | class PostgresTestConfiguration
+//test
+import java.lang.annotation.*;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+$BODY
+=== spring-testing | class PlaceOrderIT
+//test
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.WireMock;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import org.wiremock.spring.*;
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static org.assertj.core.api.Assertions.assertThat;
+$BODY
+@interface IntegrationTest {}
+=== spring-testing | class OrderControllerValidationTest
+//test
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+$BODY
+class OrderController {}
+interface OrderPlacement {}
+=== spring-testing | class OrderQueryTest
+//test
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.context.annotation.Import;
+$BODY
+class PostgresTestConfiguration {}

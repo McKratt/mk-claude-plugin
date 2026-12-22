@@ -13,7 +13,7 @@ updates:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
 
-  # Eval fixtures are never built in CI: kept apart so their PRs do not mix with the examples.
+  # Eval fixtures are kept apart so their PRs do not mix with the examples.
   - package-ecosystem: maven
     directories:
       - /plugins/mk-java/evals/*/fixture

@@ -475,6 +475,12 @@ import org.jspecify.annotations.Nullable;
 @NullMarked
 public final class CustomerService {
 
+    private final CustomerRepository repository;
+
+    public CustomerService(CustomerRepository repository) {
+        this.repository = repository;
+    }
+
     // Return type is non-null by @NullMarked default
     public Customer findById(String id) {
         return repository.findById(id)

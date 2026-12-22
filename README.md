@@ -68,6 +68,7 @@ plugins/<plugin>/tools/                    # programs a plugin runs by path (mk-
 plugins/<plugin>/tests/                    # unit tests of a plugin's scripts (mk-plantuml), run with `python3 -m unittest`
 plugins/<plugin>/evals/<case>/             # eval cases of its skills and agents (prompt.md + graders/), run by `claude plugin eval`
 tests/check_plugin.py                      # static checks: manifests, frontmatter, links, README, eval coverage
+tests/check_skill_templates.py             # builds the Java written in the skills (contexts: skill_snippet_contexts.txt)
 examples/                                  # runnable Spring Boot and Helidon projects that follow the skills, built by CI
 ```
 
@@ -98,7 +99,17 @@ Two levels, both run by the [`plugin`](.github/workflows/plugin.yml) workflow:
   runs without the plugins, so the report shows what they add. The workflow needs the repository secret
   `ANTHROPIC_API_KEY`; without it the eval jobs are skipped with a warning.
 
+The [`examples`](.github/workflows/examples.yml) workflow builds every piece of Java in the repository:
+
+- the example projects (`mvn verify`);
+- the eval fixtures (`mvn verify`): their violations are about style and architecture, the code must build and its tests
+  pass;
+- the templates and snippets of the skills. `tests/check_skill_templates.py` checks that the Helidon templates are still
+  copies of the Helidon examples, and turns the Spring templates and every `SKILL.md` snippet into Maven projects. The
+  `*IT` templates are compiled, not run. A new snippet needs its context in `tests/skill_snippet_contexts.txt`.
+
 ```bash
+python3 tests/check_skill_templates.py /tmp/skill-java   # then `mvn test` in each directory it prints (empty directory)
 python3 tests/check_plugin.py
 python3 -m unittest discover -s plugins/mk-plantuml/tests -v    # checker of mk-plantuml (no Java, no PlantUML needed)
 cargo test --manifest-path plugins/mk-plantuml/plantroute/Cargo.toml    # the plantroute CLI (no Java, no PlantUML needed)

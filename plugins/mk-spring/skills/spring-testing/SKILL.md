@@ -165,9 +165,10 @@ Rules for these tests:
 Reach for a slice only when a use case test cannot cover the behavior reasonably (see "Which test for what" in `java-testing`), and use the
 narrowest one. In Spring Boot 4 the slice annotations moved to per-technology packages (for example
 `@AutoConfigureMockMvc` is in `org.springframework.boot.webmvc.test.autoconfigure`, per the
-[Boot testing reference](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html)); check the
-import for `@WebMvcTest`, `@DataJpaTest` and `@AutoConfigureTestDatabase` in the Boot 4 API docs, these snippets were not
-compiled by the example CI.
+[Boot testing reference](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html)):
+`@WebMvcTest` is in `org.springframework.boot.webmvc.test.autoconfigure`, `@DataJpaTest` in
+`org.springframework.boot.data.jpa.test.autoconfigure` and `@AutoConfigureTestDatabase` in
+`org.springframework.boot.jdbc.test.autoconfigure`.
 
 ```java
 // Many request-validation combinations, no need to boot everything for each one.
@@ -201,7 +202,7 @@ A `@DataJpaTest` replaces the datasource with an embedded one by default; keep `
 - Do not let `@DataJpaTest` replace the datasource with an embedded one: keep `Replace.NONE` and the container
 - Do not use `@MockBean` (removed in Spring Boot 4) or `TestRestTemplate` (removed): use `@MockitoBean` and `RestTestClient`
 - Do not use REST Assured: `RestTestClient` is the HTTP test client of Spring Boot 4
-- Do not use `@AutoConfigureWireMock` (Spring Cloud Contract, not Spring Boot) or a hand-made `WireMockExtension` plus
+- Do not use `@AutoConfigureWireMock` (Spring Cloud Contract, not Spring Boot; removed in 5.0, its Spring Boot 4 line) or a hand-made `WireMockExtension` plus
   `@DynamicPropertySource`: use `@EnableWireMock` from `wiremock-spring-boot`
 - Do not use `@DynamicPropertySource` to point Spring at the container or at WireMock: `@ServiceConnection` and
   `baseUrlProperties` do it

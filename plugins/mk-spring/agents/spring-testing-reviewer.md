@@ -53,7 +53,7 @@ beyond saying they were skipped.
 5. **WireMock.** Third parties are stubbed with WireMock on a random port, through `wiremock-spring-boot`:
    `@EnableWireMock(@ConfigureWireMock(name = ..., baseUrlProperties = ...))` and `@InjectWireMock("name")`; the base URL
    reaches the application as a Spring property. Violations: `@AutoConfigureWireMock` (Spring Cloud Contract, not
-   Spring Boot), a hand-made `WireMockExtension` or `WireMockServer` in a use case test with its URL passed through
+   Spring Boot; left over from Spring Boot 3, removed in Spring Cloud Contract 5.0), a hand-made `WireMockExtension` or `WireMockServer` in a use case test with its URL passed through
    `@DynamicPropertySource`, a fixed port, a real third-party URL in a test. A use case test that stubs a third party
    but never calls `verify(...)` on what the adapter sends is an observation (the skill says verify what you send).
    A `WireMockExtension` in a test with no application started is the business of `java-testing-reviewer`.

@@ -16,10 +16,9 @@ public class JdbcOrderStore implements OrderStore {
 
     @Override
     public void save(Order order) {
-        jdbc.update("""
-                INSERT INTO orders (id, status) VALUES (?, ?)
-                ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status
-                """, order.id(), order.status().name());
+        if (jdbc.update("UPDATE orders SET status = ? WHERE id = ?", order.status().name(), order.id()) == 0) {
+            jdbc.update("INSERT INTO orders (id, status) VALUES (?, ?)", order.id(), order.status().name());
+        }
     }
 
     @Override

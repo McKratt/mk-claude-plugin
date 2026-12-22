@@ -1154,7 +1154,8 @@ class ArchitectureTest {
     static final ArchRule commonIsIndependent = noClasses()
             .that().resideInAPackage("..common..")
             .should().dependOnClassesThat().resideInAnyPackage(
-                    "..domain..", "..application..", "..adapter..", "com.example.shop..configuration..");
+                    "..domain..", "..application..", "..adapter..", "com.example.shop..configuration..")
+            .allowEmptyShould(true);   // an application may have no common package yet
 
     @ArchTest
     static final ArchRule applicationDoesNotDependOnAdapters = noClasses()
@@ -1363,6 +1364,18 @@ runs the `*IT` classes in the integration-test phase:
 ```java
 package com.example.shop;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
 @TestConfiguration(proxyBeanMethods = false)
 class PostgresTestConfiguration {
 
@@ -1376,7 +1389,7 @@ class PostgresTestConfiguration {
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureRestTestClient   // org.springframework.boot.resttestclient.autoconfigure
+@AutoConfigureRestTestClient
 @Import(PostgresTestConfiguration.class)
 @interface IntegrationTest {
 }
@@ -1384,6 +1397,25 @@ class PostgresTestConfiguration {
 
 ```java
 package com.example.shop;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.WireMock;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import org.wiremock.spring.ConfigureWireMock;
+import org.wiremock.spring.EnableWireMock;
+import org.wiremock.spring.InjectWireMock;
 
 @IntegrationTest
 @EnableWireMock(@ConfigureWireMock(name = "shipping", baseUrlProperties = "shipping.base-url"))
@@ -1439,6 +1471,23 @@ shipping flow) and 404 for an unknown order. Assert the `ProblemDetail` body of 
 
 ```java
 package com.example.shop;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.WireMock;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import org.wiremock.spring.ConfigureWireMock;
+import org.wiremock.spring.EnableWireMock;
+import org.wiremock.spring.InjectWireMock;
 
 @IntegrationTest
 @EnableWireMock(@ConfigureWireMock(name = "shipping", baseUrlProperties = "shipping.base-url"))
@@ -1512,11 +1561,43 @@ class CancelOrderIT {
 ```java
 package com.example.shop;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.WireMock;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import org.wiremock.spring.ConfigureWireMock;
+import org.wiremock.spring.EnableWireMock;
+import org.wiremock.spring.InjectWireMock;
+
 @IntegrationTest
 @EnableWireMock(@ConfigureWireMock(name = "shipping", baseUrlProperties = "shipping.base-url"))
 class FindOrderIT {
 
-    // Same Created record, WireMock stub, @BeforeEach cleanup and placeOrder() helper as CancelOrderIT.
+    record Created(UUID id) {}
+
+    @InjectWireMock("shipping")
+    WireMockServer shipping;
+
+    @Autowired
+    RestTestClient client;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
+    @BeforeEach
+    void clean_database_and_stub_shipping() {
+        jdbcTemplate.execute("delete from order_lines");
+        jdbcTemplate.execute("delete from orders");
+        shipping.stubFor(WireMock.post(urlEqualTo("/shipments")).willReturn(aResponse().withStatus(202)));
+    }
 
     @Test
     void should_return_the_order_when_it_exists() {
@@ -1537,6 +1618,15 @@ class FindOrderIT {
                 .expectBody()
                 .jsonPath("$.status").isEqualTo(404)
                 .jsonPath("$.detail").isEqualTo("Order 00000000-0000-0000-0000-000000000000 not found");
+    }
+
+    private UUID placeOrder() {
+        var created = client.post().uri("/orders").contentType(MediaType.APPLICATION_JSON)
+                .body("{\"lines\":[{\"sku\":\"SKU-1\",\"quantity\":2}]}")
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody(Created.class).returnResult().getResponseBody();
+        return created.id();
     }
 }
 ```

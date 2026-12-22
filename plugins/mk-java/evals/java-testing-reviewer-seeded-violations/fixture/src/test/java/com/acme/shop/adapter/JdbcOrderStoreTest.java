@@ -17,7 +17,7 @@ class JdbcOrderStoreTest {
 
     @BeforeEach
     void create_the_schema() {
-        var dataSource = new DriverManagerDataSource("jdbc:h2:mem:shop;MODE=PostgreSQL", "sa", "");
+        var dataSource = new DriverManagerDataSource("jdbc:h2:mem:shop;MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", "");
         jdbc = new JdbcTemplate(dataSource);
         jdbc.execute("CREATE TABLE IF NOT EXISTS orders (id VARCHAR(64) PRIMARY KEY, status VARCHAR(16) NOT NULL)");
         jdbc.execute("DELETE FROM orders");

@@ -1,6 +1,7 @@
 package com.acme.shop.adapter;
 
 import com.github.tomakehurst.wiremock.http.Fault;
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,10 +19,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NotificationClientTest {
 
     @Test
-    void should_return_false_when_the_connection_is_reset(com.github.tomakehurst.wiremock.WireMockServer wm) {
+    void should_return_false_when_the_connection_is_reset(WireMockRuntimeInfo wm) {
         // Arrange
-        wm.stubFor(post(urlEqualTo("/notifications")).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
-        var client = new NotificationClient(wm.baseUrl());
+        wm.getWireMock().register(post(urlEqualTo("/notifications")).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+        var client = new NotificationClient(wm.getHttpBaseUrl());
 
         // Act
         var sent = client.send("hello");
