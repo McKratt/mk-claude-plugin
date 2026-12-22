@@ -7,6 +7,8 @@ on:
   pull_request:
     paths: ["examples/**", "plugins/**", "tests/**", ".github/workflows/examples.yml"]
 
+# The Maven caches use restore-keys, so a changed pom.xml only downloads what is new (setup-java's own cache has none).
+# shortcut: old versions pile up in the caches, change the "maven-" prefix to start them over.
 env:
   MAVEN_VERSION: 3.10.0
 
@@ -23,8 +25,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: maven
-          cache-dependency-path: examples/${{ matrix.project }}/pom.xml
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ matrix.project }}-${{ hashFiles(format('examples/{0}/pom.xml', matrix.project)) }}
+          restore-keys: |
+            maven-${{ matrix.project }}-
+            maven-
       - name: Install Maven
         run: |
           curl -fsSL "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz" | tar -xz -C "$RUNNER_TEMP"
@@ -48,8 +55,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: maven
-          cache-dependency-path: examples/*/pom.xml
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-lombok-ban-${{ hashFiles('examples/*/pom.xml') }}
+          restore-keys: |
+            maven-lombok-ban-
+            maven-
       - name: Install Maven
         run: |
           curl -fsSL "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz" | tar -xz -C "$RUNNER_TEMP"
@@ -73,8 +85,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: maven
-          cache-dependency-path: plugins/${{ matrix.fixture }}/fixture/pom.xml
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ matrix.fixture }}-${{ hashFiles(format('plugins/{0}/fixture/pom.xml', matrix.fixture)) }}
+          restore-keys: |
+            maven-${{ matrix.fixture }}-
+            maven-
       - name: Install Maven
         run: |
           curl -fsSL "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz" | tar -xz -C "$RUNNER_TEMP"
@@ -91,8 +108,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: maven
-          cache-dependency-path: examples/single-context/pom.xml
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-skill-templates-${{ hashFiles('examples/single-context/pom.xml') }}
+          restore-keys: |
+            maven-skill-templates-
+            maven-
       - name: Install Maven
         run: |
           curl -fsSL "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz" | tar -xz -C "$RUNNER_TEMP"
