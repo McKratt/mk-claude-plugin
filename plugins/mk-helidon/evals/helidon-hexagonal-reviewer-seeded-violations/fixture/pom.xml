@@ -6,14 +6,13 @@
     <parent>
         <groupId>io.helidon.applications</groupId>
         <artifactId>helidon-se</artifactId>
-        <version>4.5.8</version>
+        <version>27.0.3</version>
         <relativePath/>
     </parent>
     <groupId>com.acme</groupId>
     <artifactId>shop</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <properties>
-        <maven.compiler.release>25</maven.compiler.release>
         <mainClass>com.acme.shop.ShopApplication</mainClass>
     </properties>
     <dependencies>

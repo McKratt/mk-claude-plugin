@@ -1,12 +1,12 @@
 # mk-helidon
 
-Helidon SE 4.x (LTS) on Java 25: how to structure a project as a hexagon (ports and adapters) wired by hand, without a
+Helidon 27 (formerly Helidon SE) on Java 27: how to structure a project as a hexagon (ports and adapters) wired by hand, without a
 dependency injection container, and a read-only reviewer that checks a codebase against those rules. It depends on
-[`mk-java`](../mk-java/README.md), which supplies the Java 25 and framework-independent testing rules.
+[`mk-java`](../mk-java/README.md), which supplies the Java (25 language level, unchanged in 27) and framework-independent testing rules.
 
 | Type | Name | Invocation | Purpose |
 | ---- | ---- | ---------- | ------- |
-| Skill | `hexagonal-helidon` | `/mk-helidon:hexagonal-helidon` | Scaffold or restructure a Helidon SE project as hexagonal architecture |
+| Skill | `hexagonal-helidon` | `/mk-helidon:hexagonal-helidon` | Scaffold or restructure a Helidon project as hexagonal architecture |
 | Agent | `helidon-hexagonal-reviewer` | `mk-helidon:helidon-hexagonal-reviewer` | Read-only review of the architecture |
 
 ## Install
@@ -35,10 +35,10 @@ Helidon codebase; you can also call it by name. It follows *Get Your Hands Dirty
 the package layout of its **first edition**, with application services distinct from domain services as in
 *Implementing Domain-Driven Design* (Vaughn Vernon).
 
-**It targets the Helidon 4.x LTS line**, not the newest release: Helidon 27 and later are short-lived feature releases
-that need the matching JDK and change APIs. The skill uses the `io.helidon.applications:helidon-se` parent in its latest
-4.x version, sets `maven.compiler.release` to 25 and stays on stable APIs (Helidon Injection, Declarative and Data are
-preview in 4.5 and are not used).
+**It targets Helidon 27, the newest release, on Java 27**, not the LTS line: Helidon now follows the JDK releases, and
+4.x stays the LTS until Helidon 29. You need a JDK 27. The skill uses the `io.helidon.applications:helidon-se` parent in
+its latest 27.x version and stays on stable APIs (Injection, Declarative and Data are preview in 27, Data JDBC is incubating).
+A later major is not used without asking you.
 
 It first asks for what is missing (group and artifact ID, base package, bounded contexts, persistence: plain JDBC on a
 HikariCP pool by default, database engine, Flyway), then produces this layout, where `<hexagon>` is the base package or
@@ -63,7 +63,7 @@ command; adapters own their models and never depend on each other; **there is no
 classes are the composition root and create the objects with `new`; each adapter package exposes one public
 `*AdapterConfiguration`; configuration is Helidon Config in `application.yaml`; persistence is plain JDBC on a Hikari
 pool (no Helidon DbClient); two bounded contexts are joined by an outgoing port and a `DomainAdapter`; the domain is
-rich, not anemic. The skill also covers the Java 25 guidelines and testing (use case tests `*IT` run by failsafe), and
+rich, not anemic. The skill also covers the Java 27 guidelines and testing (use case tests `*IT` run by failsafe), and
 `references/templates.md` holds a full vertical slice.
 
 Runnable projects that follow it, with ArchUnit rules and use case tests, are in [`examples/`](../../examples/README.md)
@@ -74,7 +74,7 @@ Runnable projects that follow it, with ArchUnit rules and use case tests, are in
 Read-only (`Read`, `Glob`, `Grep`): it reports findings, each citing the name of the check that failed, and never
 modifies a file. Ask for it by name, or let Claude launch it after you scaffolded a service.
 
-It checks: Helidon version (4.x LTS), dependency direction, ports, services and transactions, input models, rich domain
+It checks: Helidon and Java versions (27), dependency direction, ports, services and transactions, input models, rich domain
 and value objects, adapters (`HttpService` controllers), mapping, bounded contexts, other applications, `common`,
 configuration and wiring without a container, tests, presence of an architecture test.
 

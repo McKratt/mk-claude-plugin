@@ -1,11 +1,11 @@
 ---
 name: hexagonal-helidon
-description: Scaffold or restructure a Helidon SE 4.x (LTS) project on Java 25 using hexagonal architecture as taught in "Get Your Hands Dirty on Clean Architecture" (Tom Hombergs, first-edition package layout), with application services distinct from domain services as in "Implementing Domain-Driven Design" (Vaughn Vernon). Use when the user wants to start a new Helidon service, add a use case or bounded context to one, or reorganize a Helidon codebase into ports and adapters.
+description: Scaffold or restructure a Helidon 27 (formerly Helidon SE) project on Java 27 using hexagonal architecture as taught in "Get Your Hands Dirty on Clean Architecture" (Tom Hombergs, first-edition package layout), with application services distinct from domain services as in "Implementing Domain-Driven Design" (Vaughn Vernon). Use when the user wants to start a new Helidon service, add a use case or bounded context to one, or reorganize a Helidon codebase into ports and adapters.
 ---
 
-# Hexagonal Helidon SE (4.x LTS, Java 25)
+# Hexagonal Helidon (27, Java 27)
 
-Structure Helidon SE projects with the ports-and-adapters style from
+Structure Helidon projects with the ports-and-adapters style from
 *Get Your Hands Dirty on Clean Architecture*, in the package layout of its **first edition**. The business domain
 sits at the center; web, persistence and other technology are replaceable adapters around it.
 
@@ -20,22 +20,28 @@ Ready-to-adapt code lives in [references/templates.md](references/templates.md).
 Runnable projects built from these templates are in the McKratt/mk-claude-plugin repository: `examples/helidon-single-context/` (one
 bounded context) and `examples/helidon-multi-context/` (contexts `order` and `billing` joined by a `DomainAdapter`).
 
-## 0. Helidon version: the LTS line, not the latest
+## 0. Versions: Helidon 27 on Java 27
 
-**Target Helidon 4.x, the LTS line** (4.5.6 when this skill was written), not the newest release.
-Since Helidon 27 (September 2026), Helidon follows the OpenJDK "Tip & Tail" model: 27, 28... are short-lived
-feature ("tip") releases that require the matching JDK (Java 27 for Helidon 27), while Helidon 4 is the LTS ("tail")
-line and Helidon 29 is announced as the next LTS. Helidon 27 also moved MicroProfile and the integrations out of the
-main repository and changed APIs, so code and documentation of 27+ do **not** apply here.
+**Target Helidon 27** (27.0.3 when this skill was written). Since September 2026 Helidon follows the JDK releases
+(OpenJDK "Tip & Tail"): Helidon N requires JDK N. Helidon 27 requires **Java 27**, and neither is a long-term support
+release: Helidon 4.x is the LTS line, Helidon 29 is announced as the next one. This skill takes the newest on purpose.
 
-- Use the parent `io.helidon.applications:helidon-se` with the latest **4.x** version on Maven Central
-  (`https://repo1.maven.org/maven2/io/helidon/helidon-bom/maven-metadata.xml`); never a 27+ version unless the user asks.
-- Read the 4.x documentation: `https://helidon.io/docs/v4/` (not `/docs/latest/`, which follows the newest release).
-  The same pages are versioned as Markdown in `helidon-io/helidon`, tag `4.5.x`, folder `docs/`; the 4.x examples live in
-  `helidon-io/helidon-examples`, branch `helidon-4.x`.
-- Helidon 4 needs Java 21 at minimum and recommends Java 25: set `maven.compiler.release` to 25 (the parent sets 21).
-- Stay on stable APIs. In 4.5, Helidon Injection, Helidon Declarative and Helidon Data are marked **preview**
-  in the documentation: do not use them unless the user asks. This skill wires everything by hand.
+- Use the parent `io.helidon.applications:helidon-se` (the artifact kept its name although Helidon 27 renamed SE to
+  "Helidon Core") with the latest **27.x** version on Maven Central
+  (`https://repo1.maven.org/maven2/io/helidon/helidon-bom/maven-metadata.xml`). A later major (28...) requires its own
+  JDK and these rules were not checked against it: tell the user and ask before using it. If the user wants the 4.x LTS
+  line instead, keep the architecture rules, set `maven.compiler.source` and `maven.compiler.release` to 25 (the 4.x
+  parent sets 21, too old for `ScopedValue`) and ignore what this section says about 27.
+- The parent sets `maven.compiler.source` and `maven.compiler.release` to 27: do not set them. `mvn -version` must
+  report Java 27; if it does not, say so (with mise: `mise exec java@temurin-27 -- mvn verify`) instead of lowering the
+  release.
+- Read the 27 documentation: `https://helidon.io/docs/core/v27/` (not `/docs/latest/`, which follows the newest
+  release). The same pages are Markdown in `helidon-io/helidon`, tag `27.0.3`, folder `docs/`; the examples are in
+  `helidon-io/helidon-examples`, branch `helidon-27.x`. 4.x code does not always compile on 27 (section 7).
+- Stay on stable APIs. In 27, Injection, Declarative and Data are still **preview**, Helidon Data JDBC is **incubating**
+  and DbClient is flagged preview: do not use them unless the user asks (the build does not stop you: Helidon's
+  stability check is an annotation processor, which these templates do not configure). This skill
+  wires everything by hand. Helidon 27 has no MicroProfile.
 
 ## 1. Gather inputs
 
@@ -173,17 +179,19 @@ main class may depend on them.
     `<App>Configuration` with `DbTransactions`) registers it with `routing.addFeature(new CloseOnStop(pool))` for the
     graceful shutdown (rule 13).
 12. **Configuration** is Helidon Config in `src/main/resources/application.yaml` (dependency `helidon-config-yaml`),
-    created once in `main` with `Config.create()` and passed down explicitly as `Config` nodes. Do not read it from
+    created once in `main` with `Config.create()`, registered right away with `Services.set(Config.class, config)`
+    (before any Helidon component is created, so they all read the same one) and passed down explicitly as `Config` nodes.
+    Do not read it from
     adapters or services through `Services.get(Config.class)` or `Config.global()`. Environment variables override keys
     (`DB_CONNECTION_URL` overrides `db.connection.url`).
 13. **Persistence with JDBC and a Hikari pool.** `com.zaxxer:HikariCP` and the JDBC driver; no Helidon DbClient.
-    **Never set the HikariCP version**: keep the one managed by the Helidon BOM (5.0.1 in 4.5.6), the version Helidon's
-    own Hikari modules are built with (`helidon-dbclient-hikari`, `helidon-integrations-cdi-datasource-hikaricp`...),
+    **Never set the HikariCP version**: keep the one managed by the Helidon BOM (7.1.0 in 27.0.3), the version Helidon's
+    own Hikari modules are built with (`helidon-dbclient-hikari`, `helidon-dbclient-metrics-hikari`),
     so the pool stays compatible with the Helidon release and moves with it on each Helidon upgrade. The `db` config node holds `connection` (`url`, `username`, `password`) and `pool`
     (`maximum-pool-size`), mapped explicitly onto a `HikariConfig` by the persistence adapter configuration, which
     creates the `HikariDataSource`. The adapter owns its SQL and uses `PreparedStatement` (never string concatenation).
     `JdbcTransactionRunner` takes a connection from the pool, sets auto-commit off and binds the connection to the work
-    with a `ScopedValue` (final in Java 25, no preview flag), so every statement of the use case runs on it; outside a
+    with a `ScopedValue` (final since Java 25, no preview flag), so every statement of the use case runs on it; outside a
     transaction, statements borrow a pooled connection in auto-commit. Details (template provided):
     - Wrap `SQLException` in an unchecked exception that is **not** `IllegalArgumentException` (the web adapters turn
       that one into a `400`); the examples use `IllegalStateException`.
@@ -220,8 +228,10 @@ main class may depend on them.
     (`List.copyOf(...)`) and never expose mutable state. Entities have an identity and a lifecycle: they are classes, not
     records, with `private final` fields where possible and no `@Setter` (Lombok's `@Data` and `@Value` are banned anyway).
 
-## 4. Java 25 guidelines
+## 4. Java 27 guidelines
 
+- The rules of the `java25` skill of the `mk-java` plugin apply unchanged: Java 26 and 27 made no new language feature
+  final (primitive types in patterns, structured concurrency and lazy constants are still preview).
 - Records for commands, web models, value objects and IDs: they are immutable (rule 15). Entities are classes
   with behavior, not records.
 - Lombok may be used in `domain` and `application` (for example `@Getter` on entities, `@RequiredArgsConstructor` on services
@@ -231,8 +241,7 @@ main class may depend on them.
 - Sealed interfaces and pattern-matching `switch` for closed domain variants (for example result types).
 - `var` for obvious local types only; keep signatures explicit.
 - Do not enable preview features unless the user asks.
-- Set `maven.compiler.release` (and `maven.compiler.source`, which the Helidon parent also sets) to 25, and enforce
-  Java 25 and Maven 3.10+ with `maven-enforcer-plugin`.
+- Enforce Java 27 and Maven 3.10+ with `maven-enforcer-plugin`.
 
 ## 5. Testing
 
@@ -266,7 +275,7 @@ Complement with, in this order of importance:
 
 ## 6. Workflow
 
-1. Gather inputs (section 1) and look up the latest Helidon **4.x** version (section 0).
+1. Gather inputs (section 1), look up the latest Helidon **27.x** version and check the JDK (section 0).
 2. Create the project: if the working directory is empty, write the `pom.xml` (parent `helidon-se`) and the main class by hand.
    If the project exists, inspect it first and do not overwrite files.
 3. Create the package tree (section 2) and one **vertical slice** from `templates.md`
@@ -288,6 +297,15 @@ Complement with, in this order of importance:
   move the transaction binding to `common/persistence/DbTransactions` and give each context its own database schema.
 - Connect two bounded contexts of the application: follow rule 8 (outgoing port + `*DomainAdapter`).
 - Call another application: follow rule 9 (outgoing port + adapter calling the target's public API with `WebClient`).
+- A project still on Helidon 4.x: do not upgrade it silently. When the user asks, follow the upgrade guide
+  (`https://helidon.io/docs/core/v27/guides/upgrade/27`): move to Java 27; replace `Config.global(config)` with
+  `Services.set(Config.class, config)` and `Header.value()` with `Header.get()`; drop MicroProfile, replace `helidon-cors`
+  with `helidon-webserver-cors` and the integrations with Helidon Extensions; HTTP method names are now case-sensitive,
+  so write them in uppercase in code and configuration; HikariCP moves from 5 to 7. Read the "NOTABLE CHANGES" of every
+  27.0.x release in the `CHANGELOG.md` too, the guide does not have them all (next two bullets).
+- Two 27 defaults to know, on new and upgraded projects: an entity read whole into memory (`request.content().as(...)`)
+  is limited to 1 MiB (raise `max-buffered-entity-size` of the protocol for larger ones; 27.0.2), and `WebClient`
+  follows only same-origin redirects, a cross-origin one throwing `IllegalStateException` (27.0.3).
 - To check conformance afterwards, delegate to the `helidon-hexagonal-reviewer` agent.
 
 ## Sources
@@ -299,22 +317,22 @@ Complement with, in this order of importance:
   `hexagonal-spring` skill (`mk-spring` plugin), adapted to a container-less framework. The second-edition layout was
   confirmed by the author of these plugins with a photo of page 28; the book repository switched to it on 2023-06-09
   (commit `ebdb694`).
-- Helidon LTS status: `CHANGELOG.md` of `helidon-io/helidon` on `main` (Helidon 27 entry: "Helidon 4 is considered an
-  LTS release. Helidon 29 will be the next LTS release."), and the 4.5.6 entry ("A minimum of Java 21 is required to use
-  Helidon 4. Java 25 is recommended.").
-- Helidon 4.5.6 documentation (`docs/` of tag `4.5.6`, published at https://helidon.io/docs/v4/): SE WebServer
-  (routing, `HttpService`, error handling, media support), Config, WebClient, Testing (`@ServerTest`,
-  `@RoutingTest`, `@SetUpRoute`), Dependency Management; preview status of Injection, Declarative and Data.
-- Helidon examples, branch `helidon-4.x`: `quickstarts/helidon-quickstart-se`.
-- HikariCP: version 5.0.1 managed by `io.helidon:helidon-dependencies:4.5.6` (`version.lib.hikaricp`), Helidon's Hikari
-  modules listed in `io.helidon:helidon-bom:4.5.6`; the rollback and auto-commit reset on close come from the sources
-  of `com.zaxxer.hikari.pool.ProxyConnection` and `PoolBase` (5.0.1).
-- Graceful shutdown: Helidon 4.5.6 sources of `io.helidon.webserver` (`ServerListener.stop()`: closes the server
-  socket, waits up to `shutdownGracePeriod`, then calls `router.afterStop()`; `HttpRoutingImpl.afterStop()` calls the
+- Helidon 27: upgrade guide (`docs/guides/upgrade/27.md` of tag `27.0.3`, published at
+  https://helidon.io/docs/core/v27/guides/upgrade/27), application parent POM (`applications/parent/pom.xml`: Java 27),
+  `CHANGELOG.md` ("Helidon 4 is considered an LTS release. Helidon 29 will be the next LTS release."; "NOTABLE
+  CHANGES" of 27.0.2 and 27.0.3).
+- API status in 27.0.3: `docs/modules/injection/injection.md` (preview), `docs/modules/data-jdbc/declarative.md`
+  (incubating), `module-info.java` of `io.helidon.dbclient` (`@Features.Preview`); Declarative preview in `CHANGELOG.md`.
+- Helidon examples, branch `helidon-27.x`: `examples/quickstarts/helidon-quickstart-se`.
+- HikariCP: version 7.1.0 managed by `io.helidon:helidon-dependencies:27.0.3` (`version.lib.hikaricp`); the rollback and
+  auto-commit reset on close come from the sources of `com.zaxxer.hikari.pool.ProxyConnection` and `PoolBase` (7.1.0).
+- Graceful shutdown: Helidon 27.0.3 sources of `io.helidon.webserver` (`ServerListener.stop()`: stops the transport
+  bindings, waiting up to `shutdownGracePeriod`, then calls `router.afterStop()`; `HttpRoutingImpl.afterStop()` calls the
   features; `WebServerConfig.shutdownHook()` defaults to `true`; `ListenerConfig.shutdownGracePeriod()` defaults to
-  `PT0.5S`), confirmed by `CloseOnStopTest` and by Hikari's "Shutdown completed" log at the end of the `*IT` tests.
-- `ScopedValue`: JEP 506 (final in JDK 25). The JDBC persistence, the shared transaction across contexts and the
-  PostgreSQL type mappings were confirmed by running both Helidon examples (`mvn verify`) against PostgreSQL 17.
+  `PT0.5S`), confirmed by `CloseOnStopTest`.
+- Java: JDK 27 release notes (https://www.oracle.com/java/technologies/javase/27all-relnotes.html); `ScopedValue`:
+  JEP 506 (final in JDK 25). The JDBC persistence, the shared transaction across contexts and the PostgreSQL type
+  mappings were confirmed by running both Helidon examples (`mvn verify`) on JDK 27 against PostgreSQL 17.
 - Rich domain model and value objects: Martin Fowler, "AnemicDomainModel" (https://martinfowler.com/bliki/AnemicDomainModel.html);
   value objects as immutable, compared by value: Eric Evans, *Domain-Driven Design* (Addison-Wesley, 2003), and Vaughn
   Vernon, *Implementing Domain-Driven Design*, chapter "Value Objects"; records: the Javadoc of `java.lang.Record`

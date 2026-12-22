@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks that each example project's lombok.config rejects @Builder, @Data and @Value
 # while still accepting an allowed Lombok annotation (@Getter).
-# Usage: examples/verify-lombok-ban.sh   (needs JDK 25 and Maven 3.10+ on the PATH)
+# Usage: examples/verify-lombok-ban.sh   (needs JDK 27 (the Helidon projects require it) and Maven 3.10+ on the PATH)
 set -uo pipefail
 
 root="$(cd "$(dirname "$0")" && pwd)"

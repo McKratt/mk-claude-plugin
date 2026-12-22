@@ -1,21 +1,22 @@
 # Examples
 
-Runnable Java 25 projects that follow the hexagonal skills of the `mk-spring` and `mk-helidon` plugins and check them with ArchUnit.
+Runnable projects (Spring Boot on Java 25, Helidon on Java 27) that follow the hexagonal skills of the `mk-spring` and `mk-helidon` plugins and check them with ArchUnit.
 
 | Project | Skill | Shows |
 | --- | --- | --- |
 | `single-context/` | `hexagonal-spring` | Spring Boot 4.1. One bounded context (sales): the hexagon sits directly in `com.example.shop`. |
 | `multi-context/` | `hexagonal-spring` | Spring Boot 4.1. Contexts `order` and `billing` directly under `com.example.shop`, joined by `BillingDomainAdapter` (rule 8 of `hexagonal-spring`). |
-| `helidon-single-context/` | `hexagonal-helidon` | Helidon SE 4.5 (LTS). The same use case, one bounded context, wired by hand without a container: JDBC on a HikariCP pool + Flyway, WebClient, transactions through the `TransactionRunner` port. |
-| `helidon-multi-context/` | `hexagonal-helidon` | Helidon SE 4.5 (LTS). Contexts `order` and `billing` directly under `com.example.shop`, joined by `BillingDomainAdapter`, one schema per context, one transaction shared through `common/persistence/DbTransactions` (`OrderToInvoiceIT` proves the rollback across contexts). |
+| `helidon-single-context/` | `hexagonal-helidon` | Helidon 27. The same use case, one bounded context, wired by hand without a container: JDBC on a HikariCP pool + Flyway, WebClient, transactions through the `TransactionRunner` port. |
+| `helidon-multi-context/` | `hexagonal-helidon` | Helidon 27. Contexts `order` and `billing` directly under `com.example.shop`, joined by `BillingDomainAdapter`, one schema per context, one transaction shared through `common/persistence/DbTransactions` (`OrderToInvoiceIT` proves the rollback across contexts). |
 
 ## Run
 
-Requires JDK 25, Maven 3.10+ (enforced by maven-enforcer) and a running Docker daemon (Testcontainers starts PostgreSQL).
+Requires JDK 25 for the Spring projects and JDK 27 for the Helidon ones, Maven 3.10+ (enforced by maven-enforcer) and a running Docker daemon (Testcontainers starts PostgreSQL).
 
 ```bash
 cd examples/single-context   # or multi-context, helidon-single-context, helidon-multi-context
 mvn verify
+# Helidon projects, if your default JDK is older (mise): mise exec java@temurin-27 -- mvn verify
 ```
 
 Two kinds of tests, two Maven phases:

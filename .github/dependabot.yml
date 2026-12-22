@@ -12,7 +12,7 @@ updates:
       maven-minor-and-patch:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
-    # Helidon 27+ needs a newer JDK than the Java 25 we target: stay on the 4.x LTS line.
+    # A Helidon major follows a JDK release and requires it: move to it by hand, with the JDK.
     ignore:
       - dependency-name: "io.helidon*"
         update-types: ["version-update:semver-major"]
@@ -28,7 +28,7 @@ updates:
     groups:
       eval-fixtures-minor-and-patch:
         update-types: [minor, patch]
-    # Helidon 27+ needs a newer JDK than the Java 25 we target: stay on the 4.x LTS line.
+    # A Helidon major follows a JDK release and requires it: move to it by hand, with the JDK.
     ignore:
       - dependency-name: "io.helidon*"
         update-types: ["version-update:semver-major"]
