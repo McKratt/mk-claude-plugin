@@ -19,12 +19,18 @@ jobs:
       fail-fast: false
       matrix:
         project: [single-context, multi-context, helidon-single-context, helidon-multi-context]
+        include:
+          # Helidon 27 requires Java 27.
+          - project: helidon-single-context
+            java: "27"
+          - project: helidon-multi-context
+            java: "27"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "25"
+          java-version: ${{ matrix.java || '25' }}
       - uses: actions/cache@v6
         with:
           path: ~/.m2/repository
@@ -54,7 +60,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "25"
+          java-version: "27"
       - uses: actions/cache@v6
         with:
           path: ~/.m2/repository
@@ -78,13 +84,16 @@ jobs:
           - mk-spring/evals/spring-hexagonal-reviewer-seeded-violations
           - mk-spring/evals/spring-testing-reviewer-seeded-violations
           - mk-helidon/evals/helidon-hexagonal-reviewer-seeded-violations
+        include:
+          - fixture: mk-helidon/evals/helidon-hexagonal-reviewer-seeded-violations
+            java: "27"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "25"
+          java-version: ${{ matrix.java || '25' }}
       - uses: actions/cache@v6
         with:
           path: ~/.m2/repository

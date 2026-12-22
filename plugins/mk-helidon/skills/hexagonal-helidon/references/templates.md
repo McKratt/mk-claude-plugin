@@ -1,4 +1,4 @@
-# Templates: one vertical slice (Helidon SE 4.x)
+# Templates: one vertical slice (Helidon 27)
 
 Example slice: place an order. Base package `com.example.shop` with a **single** bounded context (the sales domain),
 so the hexagon sits directly in the base package (`com.example.shop.domain`, `com.example.shop.application...`).
@@ -8,12 +8,12 @@ Replace names to fit the user's domain.
 
 Every Java file below is copied from `examples/helidon-single-context/` or, for the section on joining bounded
 contexts, `examples/helidon-multi-context/` of the McKratt/mk-claude-plugin repository, which CI builds and tests (`mvn verify`,
-Java 25, Helidon 4.5.6, PostgreSQL in Testcontainers, WireMock), except the domain service section, marked
+Java 27, Helidon 27.0.3, PostgreSQL in Testcontainers, WireMock), except the domain service section, marked
 *not in the examples*.
 
 ## Build (`pom.xml`)
 
-Parent `io.helidon.applications:helidon-se`, latest **4.x** (LTS) release. The versions of Lombok, JSpecify, Flyway,
+Parent `io.helidon.applications:helidon-se`, latest **27.x** release, Java 27. The versions of Lombok, JSpecify, Flyway,
 ArchUnit, AssertJ, Mockito and WireMock are not managed by the Helidon BOM: look up the latest release on Maven Central.
 
 ```xml
@@ -23,11 +23,11 @@ ArchUnit, AssertJ, Mockito and WireMock are not managed by the Helidon BOM: look
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <!-- Helidon 4.x is the LTS line (Helidon 27+ are the short-lived "tip" releases). -->
+  <!-- Helidon follows the JDK releases: Helidon 27 requires Java 27. -->
   <parent>
     <groupId>io.helidon.applications</groupId>
     <artifactId>helidon-se</artifactId>
-    <version>4.5.6</version>
+    <version>27.0.3</version>
     <relativePath/>
   </parent>
 
@@ -35,21 +35,18 @@ ArchUnit, AssertJ, Mockito and WireMock are not managed by the Helidon BOM: look
   <artifactId>shop-helidon-single-context</artifactId>
   <version>0.0.1-SNAPSHOT</version>
   <name>shop-helidon-single-context</name>
-  <description>Example: Helidon SE, a single bounded context: the hexagon sits directly in the base package</description>
+  <description>Example: Helidon, a single bounded context: the hexagon sits directly in the base package</description>
 
   <properties>
     <mainClass>com.example.shop.ShopApplication</mainClass>
-    <!-- The Helidon parent sets 21 (the Helidon 4 minimum); Java 25 is the recommended release. -->
-    <maven.compiler.source>25</maven.compiler.source>
-    <maven.compiler.release>25</maven.compiler.release>
     <!-- Not managed by the Helidon BOM. -->
     <lombok.version>1.18.48</lombok.version>
     <jspecify.version>1.0.1</jspecify.version>
-    <flyway.version>13.11.1</flyway.version>
+    <flyway.version>13.15.0</flyway.version>
     <archunit.version>1.5.1</archunit.version>
     <assertj.version>3.27.7</assertj.version>
-    <mockito.version>5.24.0</mockito.version>
-    <wiremock.version>3.13.2</wiremock.version>
+    <mockito.version>5.25.0</mockito.version>
+    <wiremock.version>3.13.3</wiremock.version>
   </properties>
 
   <dependencies>
@@ -158,7 +155,7 @@ ArchUnit, AssertJ, Mockito and WireMock are not managed by the Helidon BOM: look
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-enforcer-plugin</artifactId>
-        <version>3.6.3</version>
+        <version>3.7.0</version>
         <executions>
           <execution>
             <id>enforce-toolchain</id>
@@ -171,7 +168,7 @@ ArchUnit, AssertJ, Mockito and WireMock are not managed by the Helidon BOM: look
                   <version>[3.10.0,)</version>
                 </requireMavenVersion>
                 <requireJavaVersion>
-                  <version>[25,)</version>
+                  <version>[27,)</version>
                 </requireJavaVersion>
               </rules>
             </configuration>
@@ -195,7 +192,7 @@ ArchUnit, AssertJ, Mockito and WireMock are not managed by the Helidon BOM: look
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
-          <!-- Mockito attaches an agent at runtime; JDK 25 may warn without this flag. -->
+          <!-- Mockito attaches an agent at runtime; the JDK warns without this flag. -->
           <argLine>-XX:+EnableDynamicAgentLoading</argLine>
         </configuration>
       </plugin>
@@ -266,8 +263,8 @@ db:
 shipping:
   base-url: http://localhost:8081
   client:
-    connect-timeout-millis: 2000
-    read-timeout-millis: 5000
+    connect-timeout: PT2S
+    read-timeout: PT5S
 ```
 
 ```properties
@@ -647,7 +644,7 @@ public final class SalesWebAdapterConfiguration {
 
 Plain JDBC on a HikariCP pool (`HikariDataSource`), created from the `db` config node by the adapter configuration,
 which also hands it to Flyway. `JdbcTransactionRunner` implements the `TransactionRunner` port: it takes a connection
-from the pool, turns auto-commit off and binds the connection to the work with a `ScopedValue` (final in Java 25);
+from the pool, turns auto-commit off and binds the connection to the work with a `ScopedValue` (final since Java 25);
 the persistence adapters of the package run their statements through `run(...)` / `call(...)`, which use the bound
 connection, or a pooled connection in auto-commit outside of a transaction. A `SQLException` is rethrown as an
 `IllegalStateException` (not an `IllegalArgumentException`, which the web adapters turn into a `400`). The PostgreSQL
@@ -950,7 +947,7 @@ public final class SalesConfiguration {
 
 The configuration that creates the pool (here `SalesConfiguration`; with several contexts, `ShopConfiguration`,
 which creates `DbTransactions`) registers it on the routing as an `HttpFeature` without routes, so Helidon closes
-it in `afterStop()`. On stop, Helidon 4 first stops accepting connections, lets running requests complete for at most
+it in `afterStop()`. On stop, Helidon first stops accepting connections, lets running requests complete for at most
 `server.shutdown-grace-period` (default `PT0.5S`; `PT30S` in `application.yaml`, so keep the platform's termination
 grace period above it, for example Kubernetes' `terminationGracePeriodSeconds`, 30 by default), then calls `afterStop()` on the
 routing and its features. The server registers a JVM shutdown hook by default (`server.shutdown-hook: true`), so
@@ -1067,6 +1064,7 @@ package com.example.shop;
 import com.example.shop.configuration.ShopConfiguration;
 import io.helidon.config.Config;
 import io.helidon.logging.common.LogConfig;
+import io.helidon.service.registry.Services;
 import io.helidon.webserver.WebServer;
 
 public final class ShopApplication {
@@ -1078,6 +1076,8 @@ public final class ShopApplication {
         LogConfig.configureRuntime();
         // System properties, then environment variables (DB_CONNECTION_URL...), then application.yaml.
         var config = Config.create();
+        // Helidon's own components read the Config of the service registry: give them the same one, first.
+        Services.set(Config.class, config);
         var server = WebServer.builder()
                 .config(config.get("server"))
                 .routing(routing -> ShopConfiguration.routing(routing, config))

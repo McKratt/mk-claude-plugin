@@ -4,11 +4,11 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <!-- Helidon 4.x is the LTS line (Helidon 27+ are the short-lived "tip" releases). -->
+  <!-- Helidon follows the JDK releases: Helidon 27 requires Java 27. -->
   <parent>
     <groupId>io.helidon.applications</groupId>
     <artifactId>helidon-se</artifactId>
-    <version>4.5.6</version>
+    <version>27.0.3</version>
     <relativePath/>
   </parent>
 
@@ -16,13 +16,10 @@
   <artifactId>shop-helidon-single-context</artifactId>
   <version>0.0.1-SNAPSHOT</version>
   <name>shop-helidon-single-context</name>
-  <description>Example: Helidon SE, a single bounded context: the hexagon sits directly in the base package</description>
+  <description>Example: Helidon, a single bounded context: the hexagon sits directly in the base package</description>
 
   <properties>
     <mainClass>com.example.shop.ShopApplication</mainClass>
-    <!-- The Helidon parent sets 21 (the Helidon 4 minimum); Java 25 is the recommended release. -->
-    <maven.compiler.source>25</maven.compiler.source>
-    <maven.compiler.release>25</maven.compiler.release>
     <!-- Not managed by the Helidon BOM. -->
     <lombok.version>1.18.48</lombok.version>
     <jspecify.version>1.0.1</jspecify.version>
@@ -152,7 +149,7 @@
                   <version>[3.10.0,)</version>
                 </requireMavenVersion>
                 <requireJavaVersion>
-                  <version>[25,)</version>
+                  <version>[27,)</version>
                 </requireJavaVersion>
               </rules>
             </configuration>
@@ -176,7 +173,7 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
-          <!-- Mockito attaches an agent at runtime; JDK 25 may warn without this flag. -->
+          <!-- Mockito attaches an agent at runtime; the JDK warns without this flag. -->
           <argLine>-XX:+EnableDynamicAgentLoading</argLine>
         </configuration>
       </plugin>

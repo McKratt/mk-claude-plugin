@@ -17,5 +17,5 @@ db:
 shipping:
   base-url: http://localhost:8081
   client:
-    connect-timeout-millis: 2000
-    read-timeout-millis: 5000
+    connect-timeout: PT2S
+    read-timeout: PT5S

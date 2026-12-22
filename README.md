@@ -6,7 +6,7 @@ A Claude Code marketplace (`mckratt-plugins`) with three plugins for Java projec
 | ------ | ---------- | -------- |
 | `mk-java` | | Java skills and agents shared by the other plugins |
 | `mk-spring` | `mk-java` | Spring Boot skills and agents |
-| `mk-helidon` | `mk-java` | Helidon SE 4.x (LTS) skills and agent |
+| `mk-helidon` | `mk-java` | Helidon 27 skills and agent |
 | `mk-plantuml` | | The `plantroute` CLI (source and launcher), a skill that runs it, and an agent that verifies the SVG files generated from PlantUML diagrams |
 
 ## Contents
@@ -21,7 +21,7 @@ A Claude Code marketplace (`mckratt-plugins`) with three plugins for Java projec
 | `mk-spring` | Skill | `spring-testing` | `/mk-spring:spring-testing` | Spring Boot 4 test mechanics: `@SpringBootTest` use case tests, `@ServiceConnection`, `wiremock-spring-boot`, `RestTestClient`, slice tests |
 | `mk-spring` | Agent | `spring-hexagonal-reviewer` | `mk-spring:spring-hexagonal-reviewer` | Read-only review of a codebase against the `hexagonal-spring` rules |
 | `mk-spring` | Agent | `spring-testing-reviewer` | `mk-spring:spring-testing-reviewer` | Read-only review of the tests of a Spring Boot codebase against the `spring-testing` and `java-testing` rules |
-| `mk-helidon` | Skill | `hexagonal-helidon` | `/mk-helidon:hexagonal-helidon` | Structure a Helidon SE 4.x (LTS) / Java 25 project following the same book, wired by hand without a container |
+| `mk-helidon` | Skill | `hexagonal-helidon` | `/mk-helidon:hexagonal-helidon` | Structure a Helidon 27 / Java 27 project following the same book, wired by hand without a container |
 | `mk-helidon` | Agent | `helidon-hexagonal-reviewer` | `mk-helidon:helidon-hexagonal-reviewer` | Read-only review of a Helidon codebase against the `hexagonal-helidon` rules |
 | `mk-plantuml` | Skill | `plantroute` | `/mk-plantuml:plantroute` | Runs the `plantroute` CLI on `.puml` files (PlantUML places the boxes, plantroute recomputes every arrow and writes `NAME.routed.svg`), explains its exit code and options, then has `plantuml-svg-checker` verify the result |
 | `mk-plantuml` | Agent | `plantuml-svg-checker` | `mk-plantuml:plantuml-svg-checker` | Read-only verification of an SVG just generated from a PlantUML diagram (`plantuml -tsvg`, [`plantroute`](#plantuml-svg-verification)): error picture, size and viewBox, overlapping boxes, arrows that overlap, cross a box, a package, a title or a label, or cross obliquely, then a look at the rendered picture. Launched by the `plantroute` skill, or by Claude after any SVG generation |
@@ -128,7 +128,7 @@ Each plugin follows [Semantic Versioning](https://semver.org/). Its version live
 - **MINOR**: new skill or agent, backwards-compatible
 - **PATCH**: backwards-compatible fixes and wording improvements
 
-Current versions: `mk-java` `0.2.0`, `mk-spring` `0.1.0`, `mk-helidon` `0.0.6`, `mk-plantuml` `0.3.1` (initial development, anything may change;
+Current versions: `mk-java` `0.2.0`, `mk-spring` `0.1.0`, `mk-helidon` `0.1.0`, `mk-plantuml` `0.3.1` (initial development, anything may change;
 they continue the numbering of the former single plugin `mk-claude-plugin`, last at `0.0.4`).
 
 ## References
@@ -139,7 +139,7 @@ they continue the numbering of the former single plugin `mk-claude-plugin`, last
 - Vaughn Vernon, *Implementing Domain-Driven Design* (Addison-Wesley, 2013): application services vs. domain services
 - Java interface naming: [Baeldung, Java interface naming conventions](https://www.baeldung.com/java-interface-naming-conventions)
 - Spring Boot: [REST clients (`RestClient`)](https://docs.spring.io/spring-boot/reference/io/rest-client.html), [Testing Spring Boot applications](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html), [4.0 Migration Guide](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide)
-- Helidon 4.x (LTS): [documentation](https://helidon.io/docs/v4/) (Markdown sources in [`helidon-io/helidon`, tag 4.5.6, `docs/`](https://github.com/helidon-io/helidon/tree/4.5.6/docs)), [examples, branch `helidon-4.x`](https://github.com/helidon-io/helidon-examples/tree/helidon-4.x), LTS status in the [CHANGELOG](https://github.com/helidon-io/helidon/blob/main/CHANGELOG.md) (Helidon 27 entry)
+- Helidon 27: [documentation](https://helidon.io/docs/core/v27/) (Markdown sources in [`helidon-io/helidon`, tag 27.0.3, `docs/`](https://github.com/helidon-io/helidon/tree/27.0.3/docs)), [upgrade guide from 4.x](https://helidon.io/docs/core/v27/guides/upgrade/27), [examples, branch `helidon-27.x`](https://github.com/helidon-io/helidon-examples/tree/helidon-27.x), release model in the [CHANGELOG](https://github.com/helidon-io/helidon/blob/main/CHANGELOG.md) (Helidon 27 entry)
 - WireMock: [Spring Boot integration](https://wiremock.org/docs/spring-boot/); known h2c issue with the JDK HTTP client and the standalone WireMock: [#2637](https://github.com/wiremock/wiremock/issues/2637), [#3577](https://github.com/wiremock/wiremock/issues/3577)
 
 ## License

@@ -18,7 +18,7 @@
     {
       "name": "mk-helidon",
       "source": "./plugins/mk-helidon",
-      "description": "Helidon SE 4.x (LTS) skills and agent: hexagonal architecture wired without a container, architecture reviewer"
+      "description": "Helidon 27 skills and agent: hexagonal architecture wired without a container, architecture reviewer"
     },
     {
       "name": "mk-plantuml",

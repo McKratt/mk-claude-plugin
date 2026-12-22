@@ -6,7 +6,7 @@ timeout_seconds: 300
 allowed_tools: [Skill, Read, Glob, Grep]
 ---
 
-New Helidon SE service on Java 25: group `com.acme`, artifact `shop`, base package `com.acme.shop`, a single bounded
+New Helidon 27 service on Java 27: group `com.acme`, artifact `shop`, base package `com.acme.shop`, a single bounded
 context, plain JDBC with a HikariCP pool on PostgreSQL with Flyway. Its first use case is placing an order: the order is
 saved and the stock of each product is decremented, both in the same database transaction.
 
