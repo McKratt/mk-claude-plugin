@@ -6,7 +6,7 @@ import static org.mockito.BDDMockito.then;
 
 import com.example.shop.order.domain.Order;
 import com.example.shop.billing.application.port.in.CreateInvoiceCommand;
-import com.example.shop.billing.application.port.in.InvoiceCreation;
+import com.example.shop.billing.application.port.in.InvoiceManagement;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -14,8 +14,8 @@ import org.mockito.ArgumentCaptor;
 
 class BillingDomainAdapterTest {
 
-    private final InvoiceCreation invoiceCreation = mock(InvoiceCreation.class);
-    private final BillingDomainAdapter adapter = new BillingDomainAdapter(invoiceCreation);
+    private final InvoiceManagement invoiceManagement = mock(InvoiceManagement.class);
+    private final BillingDomainAdapter adapter = new BillingDomainAdapter(invoiceManagement);
 
     @Test
     void should_convert_the_order_into_a_billing_command_when_an_invoice_is_created() {
@@ -26,7 +26,7 @@ class BillingDomainAdapterTest {
         adapter.createInvoiceFor(order);
 
         var captor = ArgumentCaptor.forClass(CreateInvoiceCommand.class);
-        then(invoiceCreation).should().createInvoice(captor.capture());
+        then(invoiceManagement).should().createInvoice(captor.capture());
         assertThat(captor.getValue().orderId()).isEqualTo(order.getId().value());
         assertThat(captor.getValue().itemCount()).isEqualTo(3);
     }

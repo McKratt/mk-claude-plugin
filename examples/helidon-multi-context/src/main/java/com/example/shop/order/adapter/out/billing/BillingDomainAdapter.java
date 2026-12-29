@@ -1,7 +1,7 @@
 package com.example.shop.order.adapter.out.billing;
 
 import com.example.shop.billing.application.port.in.CreateInvoiceCommand;
-import com.example.shop.billing.application.port.in.InvoiceCreation;
+import com.example.shop.billing.application.port.in.InvoiceManagement;
 import com.example.shop.order.domain.Order;
 import com.example.shop.order.application.port.out.InvoiceIssuer;
 import lombok.RequiredArgsConstructor;
@@ -13,11 +13,11 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class BillingDomainAdapter implements InvoiceIssuer {
 
-    private final InvoiceCreation invoiceCreation;
+    private final InvoiceManagement invoiceManagement;
 
     @Override
     public void createInvoiceFor(Order order) {
         int itemCount = order.getLines().stream().mapToInt(Order.Line::quantity).sum();
-        invoiceCreation.createInvoice(new CreateInvoiceCommand(order.getId().value(), itemCount));
+        invoiceManagement.createInvoice(new CreateInvoiceCommand(order.getId().value(), itemCount));
     }
 }

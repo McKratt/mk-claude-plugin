@@ -52,9 +52,9 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
 │   └── service/                 # optional domain services: a domain operation spanning several aggregates
 ├── application/
 │   ├── port/
-│   │   ├── in/                  # incoming ports (use cases) + one command per use case
+│   │   ├── in/                  # incoming ports: one *Management per business object, one command per use case
 │   │   └── out/                 # outgoing ports
-│   └── service/                 # application services *Service: implement incoming ports, own transactions and security
+│   └── service/                 # application services: one *Service per business object, own transactions and security
 └── adapter/                     # every adapter package except controllers holds its own *AdapterConfiguration (rule 7)
     ├── in/web/                  # controllers, web models
     ├── in/event/                # transactional event listeners calling an incoming port (rule 14)
@@ -88,11 +88,16 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
    - **Lombok and JSpecify are allowed in `domain` and `application`** (compile-time annotations only, no runtime
      framework dependency). JSpecify (`org.jspecify.annotations`) carries the null-safety contract: it is recommended to mark the
      domain, service and port packages `@NullMarked` in a `package-info.java` and annotate the rare nullable value with `@Nullable`.
-2. **One narrow incoming port per use case** (an interface in `port/in`), named as a noun for what it offers
-   (for example `OrderPlacement`, `InvoiceLookup`). Avoid "broad" service interfaces. Adapters (controllers
+2. **One incoming port per business object** (an interface in `port/in`), named `<Object>Management` (`OrderManagement`,
+   `InvoiceManagement`), with one method per use case. A business object is an aggregate, or a concept the application
+   treats as one; an operation touching two goes on the port of the one it creates, otherwise of the one the
+   use case is named after (placing an order that decrements the stock: `OrderManagement`). No interface per use
+   case: each one is one more dependency to inject into the incoming adapters. Adapters (controllers
    included) call the incoming port only, never the class in `application/service`.
-3. **Outgoing ports** (interfaces in `port/out`) are named as a noun for the role they play, for example
-   `OrderStore`, `InvoiceFinder`, `InvoiceIssuer`, and are defined by the application, implemented by adapters.
+3. **Outgoing ports** (interfaces in `port/out`): **one per business object and target system**, defined by the
+   application, implemented by adapters. The persistence port is `<Object>Store`, even when it only reads (`OrderStore`
+   saves and finds). A port to another target is named for the role it plays (`InvoiceIssuer`, `ShipmentRequester`) and
+   gains methods as needed.
    An outgoing port returns `Optional` for a value that may be absent, never `null`.
    **Interface names follow the usual Java conventions** ([Baeldung](https://www.baeldung.com/java-interface-naming-conventions)):
    a noun for a polymorphic interface (`List`, `Connection`) or an adjective for a capability (`Comparable`), the
@@ -101,7 +106,8 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
 4. **Each use case has its own input model** (a command). It validates itself in its constructor.
    Use a Java `record` with a compact constructor. Business rules belong in the domain model, not in the command.
    **No Bean Validation anywhere** (`@Valid`, `jakarta.validation`, Hibernate Validator): the commands validate themselves.
-5. **Application services** in `application/service` implement the incoming port, orchestrate domain objects and
+5. **Application services** in `application/service`, **one per business object** (`OrderService`), implement its
+   incoming port, orchestrate domain objects and
    outgoing ports, and own the cross-cutting concerns of the use case. The transaction boundary: `@Transactional` goes
    **on the methods, never on the class**, so each use case picks its own transaction (`@Transactional(readOnly = true)`
    for queries, never on a method that saves) instead of every public method opening a read-write transaction. Authorization, when needed, goes on
@@ -128,7 +134,7 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
    the framework's own errors without an advice class.
 8. **Joining two bounded contexts of the application.** The source context defines an outgoing port
    (`application/port/out`, in its own language and types). It is implemented by a `<Target>DomainAdapter` in
-   `adapter/out/<target-context>/`, which calls the target context's **incoming port** (a use case interface) directly and
+   `adapter/out/<target-context>/`, which calls the target context's **incoming port** (`<Object>Management`) directly and
    converts the source's types to the target's command. Nothing else of the target context may be used: not its
    domain, services, outgoing ports or adapters. The source's application layer only ever sees its own port.
 9. **Calling another application** (another service, for example a third party) goes through its **public API**, for
@@ -143,10 +149,10 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
     (all its contexts and layers). It depends on neither `domain`, `application`, `adapter` nor `configuration`.
     It is not shared with other applications (rule 9).
 11. **Wiring of a bounded context.** Its file in the `configuration` package, `<Context>Configuration`, declares one
-    `@Bean` per application service (for example `orderPlacement(OrderStore store)` returning
-    `new PlaceOrderService(store)`). Adapters are created in their own adapter packages (rule 7). Nothing depends on
+    `@Bean` per application service (for example `orderManagement(OrderStore store)` returning
+    `new OrderService(store)`). Adapters are created in their own adapter packages (rule 7). Nothing depends on
     a `@Configuration` class.
-12. **Naming**: interfaces as in rule 3, `*Service` (application services), `*Controller`, `*PersistenceAdapter`, `*DomainAdapter`, `<Target>RestAdapter` (or the technology used), `SpringData*Repository`, `<Context><Kind>AdapterConfiguration`, `<Context>Configuration`.
+12. **Naming**: incoming ports as in rule 2, other interfaces as in rule 3, `*Service` (application services), `*Controller`, `*PersistenceAdapter`, `*DomainAdapter`, `<Target>RestAdapter` (or the technology used), `SpringData*Repository`, `<Context><Kind>AdapterConfiguration`, `<Context>Configuration`.
 13. **Rich domain model, immutable value objects.** The domain is **not anemic** (an *anemic domain model* is one whose
     objects only hold data behind getters and setters while the logic lives in services): entities and aggregates carry
     their data *and* the behavior that changes it, and protect their invariants themselves, through factory methods
@@ -253,8 +259,12 @@ Complement with, in this order of importance:
 
 ## 8. When adding to an existing project
 
-- Add a new use case: new incoming port + command in `port/in`, application service in `application/service` (plus its
-  `@Bean` in `configuration/<Context>Configuration`), any new outgoing port in `port/out`, then adapter changes. Never skip the port.
+- Add a new use case: a new method on the object's incoming port, its command in `port/in`, and its implementation in the
+  object's application service; any new outgoing operation goes on the existing port for that object and target; then
+  adapter changes. A new port and service (with its `@Bean` in `configuration/<Context>Configuration`) only for a new
+  business object. Never skip the port.
+  If the object still has several incoming ports, services or stores (one per use case), propose merging them into
+  `<Object>Management`, `<Object>Service` and `<Object>Store` first; never add another one beside them.
   Business rules go in `domain` (or a domain service in `domain/service` when they span several aggregates), not in
   the application service.
 - Add a new bounded context: new `<base>/<context>/` package with the same internal layout and its file
@@ -276,6 +286,9 @@ Complement with, in this order of importance:
   photo) nests `domain/model` and `domain/service` inside `application` and puts the use-case services in
   `domain/service`. There, cross-cutting concerns such as transactions and security end up in the domain and have to
   be tolerated as exceptions. Keeping `application/service` apart from `domain` puts them in the application layer.
+- **Deliberate departure from the book on ports**: it prefers one narrow port per use case (Interface Segregation).
+  Grouping them per business object keeps interfaces, and injections into incoming adapters, from multiplying, at the
+  cost of services that grow with their operations.
 - **Application services versus domain services**: Vaughn Vernon, *Implementing Domain-Driven Design*
   (Addison-Wesley, 2013), chapters "Application" (application services: use cases, transactions, security) and
   "Services" (domain services: optional, for domain operations that do not belong to one entity or value object).

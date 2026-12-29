@@ -52,7 +52,7 @@ default or `JdbcClient`, single or multi-module), then produces this layout, whe
 └── <hexagon>/
     ├── domain/              # plain Java, no Spring; optional domain/service
     ├── application/
-    │   ├── port/in/         # one narrow incoming port + one command per use case
+    │   ├── port/in/         # one incoming port per business object + one command per use case
     │   ├── port/out/        # outgoing ports
     │   └── service/         # *Service: implements the incoming port, owns transactions and security
     └── adapter/             # in/web, in/event, out/persistence, out/event, out/<target-context>

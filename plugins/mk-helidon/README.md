@@ -52,7 +52,7 @@ HikariCP pool by default, database engine, Flyway), then produces this layout, w
 └── <hexagon>/
     ├── domain/              # plain Java; optional domain/service
     ├── application/
-    │   ├── port/in/         # one narrow incoming port + one command per use case
+    │   ├── port/in/         # one incoming port per business object + one command per use case
     │   ├── port/out/        # outgoing ports, including TransactionRunner
     │   └── service/         # *Service: implements the incoming port, owns transactions
     └── adapter/             # in/web (Helidon HttpService controllers), out/persistence (JDBC + Hikari), out/<target-context>

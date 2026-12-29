@@ -73,7 +73,7 @@ jobs:
             --concurrency 4 \
             --judge-model sonnet \
             --threshold 0.8 \
-            --max-cost-usd 10 \
+            --max-cost-usd 15 \
             --report "plugins/$PLUGIN/evals/results/report.html"
       - name: Upload the eval report
         if: always() && env.ANTHROPIC_API_KEY != ''

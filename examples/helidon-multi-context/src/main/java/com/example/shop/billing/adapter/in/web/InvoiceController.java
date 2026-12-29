@@ -1,7 +1,7 @@
 package com.example.shop.billing.adapter.in.web;
 
 import com.example.shop.billing.application.port.in.FindInvoiceByOrderQuery;
-import com.example.shop.billing.application.port.in.InvoiceLookup;
+import com.example.shop.billing.application.port.in.InvoiceManagement;
 import io.helidon.http.Status;
 import io.helidon.webserver.http.HttpRules;
 import io.helidon.webserver.http.HttpService;
@@ -20,7 +20,7 @@ class InvoiceController implements HttpService {
     record Problem(String title, int status, String detail) {
     }
 
-    private final InvoiceLookup invoiceLookup;
+    private final InvoiceManagement invoiceManagement;
 
     @Override
     public void routing(HttpRules rules) {
@@ -36,7 +36,7 @@ class InvoiceController implements HttpService {
                     .send(new Problem("Bad Request", Status.BAD_REQUEST_400.code(), e.getMessage()));
             return;
         }
-        invoiceLookup.findByOrder(new FindInvoiceByOrderQuery(orderId))
+        invoiceManagement.findByOrder(new FindInvoiceByOrderQuery(orderId))
                 .map(invoice -> new Response(invoice.getId(), invoice.getOrderId(),
                         invoice.getItemCount(), invoice.getIssuedAt().toString()))
                 .ifPresentOrElse(response::send,

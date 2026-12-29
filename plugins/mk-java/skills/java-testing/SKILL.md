@@ -132,7 +132,7 @@ void should_save_the_order_when_it_is_placed() {
     var command = new PlaceOrderCommand(List.of(new PlaceOrderCommand.Line("SKU-1", 2)));
 
     // Act
-    var orderId = placeOrderService.placeOrder(command);
+    var orderId = orderService.placeOrder(command);
 
     // Assert
     then(orderStore).should().save(argThat(order -> order.id().equals(orderId)));
@@ -147,13 +147,13 @@ void should_save_the_order_when_it_is_placed() {
 
 ```java
 @ExtendWith(MockitoExtension.class)
-class PlaceOrderServiceTest {
+class OrderServiceTest {
 
     @Mock
     private OrderStore orderStore;            // outgoing port: mocked
 
     @InjectMocks
-    private PlaceOrderService placeOrderService;
+    private OrderService orderService;
 }
 ```
 
@@ -229,7 +229,7 @@ should_throw_not_found_exception_when_id_missing
 should_send_email_when_order_is_shipped
 ```
 
-Class names: `PlaceOrderService` is tested by `PlaceOrderServiceTest`; a use case test that starts the application is named after
+Class names: `OrderService` is tested by `OrderServiceTest`; a use case test that starts the application is named after
 the use case with the `IT` suffix: `PlaceOrderIT`.
 
 ---

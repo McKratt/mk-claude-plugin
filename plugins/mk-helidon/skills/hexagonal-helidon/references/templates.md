@@ -436,12 +436,13 @@ public final class LoyaltyDiscount {
 ## Incoming port and command (`application/port/in`)
 
 ```java
-// application/port/in/OrderPlacement.java
+// application/port/in/OrderManagement.java
 package com.example.shop.application.port.in;
 
 import com.example.shop.domain.OrderId;
 
-public interface OrderPlacement {
+/** Every use case of the Order object: one incoming port, one method per use case. */
+public interface OrderManagement {
 
     OrderId placeOrder(PlaceOrderCommand command);
 }
@@ -521,12 +522,12 @@ public interface TransactionRunner {
 ## Application service (`application/service`)
 
 ```java
-// application/service/PlaceOrderService.java
+// application/service/OrderService.java
 package com.example.shop.application.service;
 
 import com.example.shop.domain.Order;
 import com.example.shop.domain.OrderId;
-import com.example.shop.application.port.in.OrderPlacement;
+import com.example.shop.application.port.in.OrderManagement;
 import com.example.shop.application.port.in.PlaceOrderCommand;
 import com.example.shop.application.port.out.OrderStore;
 import com.example.shop.application.port.out.ShipmentRequester;
@@ -535,10 +536,10 @@ import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 
 // Application service: plain Java, no Helidon type, no annotation. It is created by the domain's configuration
-// class, runs the use case and owns its cross-cutting concerns:
-// the transaction boundary, through the TransactionRunner port.
+// class, runs the use cases of one business object and owns their cross-cutting concerns: the transaction
+// boundary, through the TransactionRunner port.
 @RequiredArgsConstructor
-public class PlaceOrderService implements OrderPlacement {
+public class OrderService implements OrderManagement {
 
     private final OrderStore orderStore;
     private final ShipmentRequester shipmentRequester;
@@ -569,7 +570,7 @@ the classpath. The package exposes only its `*AdapterConfiguration`.
 // adapter/in/web/PlaceOrderController.java
 package com.example.shop.adapter.in.web;
 
-import com.example.shop.application.port.in.OrderPlacement;
+import com.example.shop.application.port.in.OrderManagement;
 import com.example.shop.application.port.in.PlaceOrderCommand;
 import io.helidon.http.Status;
 import io.helidon.webserver.http.HttpRules;
@@ -596,7 +597,7 @@ class PlaceOrderController implements HttpService {
     record Problem(String title, int status, String detail) {
     }
 
-    private final OrderPlacement orderPlacement;
+    private final OrderManagement orderManagement;
 
     @Override
     public void routing(HttpRules rules) {
@@ -610,7 +611,7 @@ class PlaceOrderController implements HttpService {
             var command = new PlaceOrderCommand(lines.stream()
                     .map(line -> new PlaceOrderCommand.Line(line.sku(), line.quantity()))
                     .toList());
-            var id = orderPlacement.placeOrder(command).value();
+            var id = orderManagement.placeOrder(command).value();
             response.status(Status.CREATED_201).send(new Response(id));
         } catch (IllegalArgumentException e) {
             // Self-validating commands and domain rules throw IllegalArgumentException.
@@ -625,7 +626,7 @@ class PlaceOrderController implements HttpService {
 // adapter/in/web/SalesWebAdapterConfiguration.java
 package com.example.shop.adapter.in.web;
 
-import com.example.shop.application.port.in.OrderPlacement;
+import com.example.shop.application.port.in.OrderManagement;
 import io.helidon.webserver.http.HttpRules;
 
 public final class SalesWebAdapterConfiguration {
@@ -634,8 +635,8 @@ public final class SalesWebAdapterConfiguration {
     }
 
     /** Registers the web adapters of the domain; they depend on incoming ports only. */
-    public static void routing(HttpRules rules, OrderPlacement orderPlacement) {
-        rules.register("/orders", new PlaceOrderController(orderPlacement));
+    public static void routing(HttpRules rules, OrderManagement orderManagement) {
+        rules.register("/orders", new PlaceOrderController(orderManagement));
     }
 }
 ```
@@ -916,7 +917,7 @@ package com.example.shop.configuration;
 import com.example.shop.adapter.in.web.SalesWebAdapterConfiguration;
 import com.example.shop.adapter.out.persistence.SalesPersistenceAdapterConfiguration;
 import com.example.shop.adapter.out.shipping.SalesShippingRestAdapterConfiguration;
-import com.example.shop.application.service.PlaceOrderService;
+import com.example.shop.application.service.OrderService;
 import io.helidon.config.Config;
 import io.helidon.webserver.http.HttpRouting;
 import java.time.Clock;
@@ -935,10 +936,10 @@ public final class SalesConfiguration {
         routing.addFeature(new CloseOnStop(persistence));
         var shipmentRequester = SalesShippingRestAdapterConfiguration.shipmentRequester(config.get("shipping"));
 
-        var orderPlacement = new PlaceOrderService(
+        var orderManagement = new OrderService(
                 persistence.orderStore(), shipmentRequester, persistence.transactionRunner(), clock);
 
-        SalesWebAdapterConfiguration.routing(routing, orderPlacement);
+        SalesWebAdapterConfiguration.routing(routing, orderManagement);
     }
 }
 ```
@@ -1114,7 +1115,7 @@ public interface InvoiceIssuer {
 package com.example.shop.order.adapter.out.billing;
 
 import com.example.shop.billing.application.port.in.CreateInvoiceCommand;
-import com.example.shop.billing.application.port.in.InvoiceCreation;
+import com.example.shop.billing.application.port.in.InvoiceManagement;
 import com.example.shop.order.domain.Order;
 import com.example.shop.order.application.port.out.InvoiceIssuer;
 import lombok.RequiredArgsConstructor;
@@ -1126,12 +1127,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class BillingDomainAdapter implements InvoiceIssuer {
 
-    private final InvoiceCreation invoiceCreation;
+    private final InvoiceManagement invoiceManagement;
 
     @Override
     public void createInvoiceFor(Order order) {
         int itemCount = order.getLines().stream().mapToInt(Order.Line::quantity).sum();
-        invoiceCreation.createInvoice(new CreateInvoiceCommand(order.getId().value(), itemCount));
+        invoiceManagement.createInvoice(new CreateInvoiceCommand(order.getId().value(), itemCount));
     }
 }
 ```
@@ -1140,7 +1141,7 @@ class BillingDomainAdapter implements InvoiceIssuer {
 // order/adapter/out/billing/OrderBillingDomainAdapterConfiguration.java
 package com.example.shop.order.adapter.out.billing;
 
-import com.example.shop.billing.application.port.in.InvoiceCreation;
+import com.example.shop.billing.application.port.in.InvoiceManagement;
 import com.example.shop.order.application.port.out.InvoiceIssuer;
 
 public final class OrderBillingDomainAdapterConfiguration {
@@ -1148,9 +1149,9 @@ public final class OrderBillingDomainAdapterConfiguration {
     private OrderBillingDomainAdapterConfiguration() {
     }
 
-    /** @param invoiceCreation billing's incoming port, created by billing's configuration */
-    public static InvoiceIssuer invoiceIssuer(InvoiceCreation invoiceCreation) {
-        return new BillingDomainAdapter(invoiceCreation);
+    /** @param invoiceManagement billing's incoming port, created by billing's configuration */
+    public static InvoiceIssuer invoiceIssuer(InvoiceManagement invoiceManagement) {
+        return new BillingDomainAdapter(invoiceManagement);
     }
 }
 ```
@@ -1158,7 +1159,7 @@ public final class OrderBillingDomainAdapterConfiguration {
 ### One transaction across contexts (`common/persistence`)
 
 The pool and the bound connection move from the persistence adapter to the application's `common/persistence`, so that
-billing's `CreateInvoiceService` joins the transaction opened by order's `PlaceOrderService`. Each context keeps its
+billing's `InvoiceService` joins the transaction opened by order's `OrderService`. Each context keeps its
 own `TransactionRunner` port (same code as in the slice) and a thin adapter:
 
 ```java
@@ -1299,19 +1300,21 @@ class JdbcTransactionRunner implements TransactionRunner {
 ```
 
 ```java
-// billing/application/service/CreateInvoiceService.java
+// billing/application/service/InvoiceService.java
 package com.example.shop.billing.application.service;
 
 import com.example.shop.billing.domain.Invoice;
 import com.example.shop.billing.application.port.in.CreateInvoiceCommand;
-import com.example.shop.billing.application.port.in.InvoiceCreation;
+import com.example.shop.billing.application.port.in.FindInvoiceByOrderQuery;
+import com.example.shop.billing.application.port.in.InvoiceManagement;
 import com.example.shop.billing.application.port.out.InvoiceStore;
 import com.example.shop.billing.application.port.out.TransactionRunner;
 import java.time.Clock;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor
-public class CreateInvoiceService implements InvoiceCreation {
+public class InvoiceService implements InvoiceManagement {
 
     private final InvoiceStore invoiceStore;
     private final TransactionRunner transactionRunner;
@@ -1323,6 +1326,12 @@ public class CreateInvoiceService implements InvoiceCreation {
             invoiceStore.save(Invoice.issue(command.orderId(), command.itemCount(), clock.instant()));
             return null;
         });
+    }
+
+    // A single read: no transaction needed.
+    @Override
+    public Optional<Invoice> findByOrder(FindInvoiceByOrderQuery query) {
+        return invoiceStore.loadByOrderId(query.orderId());
     }
 }
 ```
@@ -1337,7 +1346,6 @@ crosses contexts. Reading a row: `UUID` and `TIMESTAMP WITH TIME ZONE` are read 
 // billing/adapter/out/persistence/BillingPersistenceAdapterConfiguration.java
 package com.example.shop.billing.adapter.out.persistence;
 
-import com.example.shop.billing.application.port.out.InvoiceFinder;
 import com.example.shop.billing.application.port.out.InvoiceStore;
 import com.example.shop.billing.application.port.out.TransactionRunner;
 import com.example.shop.common.persistence.DbTransactions;
@@ -1364,10 +1372,6 @@ public final class BillingPersistenceAdapterConfiguration {
         return invoicePersistenceAdapter;
     }
 
-    public InvoiceFinder invoiceFinder() {
-        return invoicePersistenceAdapter;
-    }
-
     public TransactionRunner transactionRunner() {
         return transactionRunner;
     }
@@ -1389,7 +1393,6 @@ public final class BillingPersistenceAdapterConfiguration {
 package com.example.shop.billing.adapter.out.persistence;
 
 import com.example.shop.billing.domain.Invoice;
-import com.example.shop.billing.application.port.out.InvoiceFinder;
 import com.example.shop.billing.application.port.out.InvoiceStore;
 import com.example.shop.common.persistence.DbTransactions;
 import java.sql.ResultSet;
@@ -1405,7 +1408,7 @@ import lombok.RequiredArgsConstructor;
  * OffsetDateTime natively through setObject and getObject.
  */
 @RequiredArgsConstructor
-class InvoicePersistenceAdapter implements InvoiceStore, InvoiceFinder {
+class InvoicePersistenceAdapter implements InvoiceStore {
 
     private final DbTransactions dbTransactions;
 
@@ -1468,32 +1471,28 @@ package com.example.shop.configuration;
 
 import com.example.shop.billing.adapter.in.web.BillingWebAdapterConfiguration;
 import com.example.shop.billing.adapter.out.persistence.BillingPersistenceAdapterConfiguration;
-import com.example.shop.billing.application.service.CreateInvoiceService;
-import com.example.shop.billing.application.service.FindInvoiceByOrderService;
-import com.example.shop.billing.application.port.in.InvoiceCreation;
-import com.example.shop.billing.application.port.in.InvoiceLookup;
+import com.example.shop.billing.application.service.InvoiceService;
+import com.example.shop.billing.application.port.in.InvoiceManagement;
 import com.example.shop.common.persistence.DbTransactions;
 import io.helidon.webserver.http.HttpRules;
 import java.time.Clock;
 
-/** Wiring of the billing bounded context. Its incoming port InvoiceCreation is handed to the order context. */
+/** Wiring of the billing bounded context. Its incoming port InvoiceManagement is handed to the order context. */
 public final class BillingConfiguration {
 
-    private final InvoiceCreation invoiceCreation;
-    private final InvoiceLookup invoiceLookup;
+    private final InvoiceManagement invoiceManagement;
 
     public BillingConfiguration(DbTransactions dbTransactions, Clock clock) {
         var persistence = new BillingPersistenceAdapterConfiguration(dbTransactions);
-        invoiceCreation = new CreateInvoiceService(persistence.invoiceStore(), persistence.transactionRunner(), clock);
-        invoiceLookup = new FindInvoiceByOrderService(persistence.invoiceFinder());
+        invoiceManagement = new InvoiceService(persistence.invoiceStore(), persistence.transactionRunner(), clock);
     }
 
-    public InvoiceCreation invoiceCreation() {
-        return invoiceCreation;
+    public InvoiceManagement invoiceManagement() {
+        return invoiceManagement;
     }
 
     public void routing(HttpRules rules) {
-        BillingWebAdapterConfiguration.routing(rules, invoiceLookup);
+        BillingWebAdapterConfiguration.routing(rules, invoiceManagement);
     }
 }
 ```
@@ -1502,30 +1501,30 @@ public final class BillingConfiguration {
 // configuration/OrderConfiguration.java
 package com.example.shop.configuration;
 
-import com.example.shop.billing.application.port.in.InvoiceCreation;
+import com.example.shop.billing.application.port.in.InvoiceManagement;
 import com.example.shop.common.persistence.DbTransactions;
 import com.example.shop.order.adapter.in.web.OrderWebAdapterConfiguration;
 import com.example.shop.order.adapter.out.billing.OrderBillingDomainAdapterConfiguration;
 import com.example.shop.order.adapter.out.persistence.OrderPersistenceAdapterConfiguration;
-import com.example.shop.order.application.service.PlaceOrderService;
-import com.example.shop.order.application.port.in.OrderPlacement;
+import com.example.shop.order.application.service.OrderService;
+import com.example.shop.order.application.port.in.OrderManagement;
 import io.helidon.webserver.http.HttpRules;
 import java.time.Clock;
 
 /** Wiring of the order bounded context. Billing is reached through billing's incoming port, given by ShopConfiguration. */
 public final class OrderConfiguration {
 
-    private final OrderPlacement orderPlacement;
+    private final OrderManagement orderManagement;
 
-    public OrderConfiguration(DbTransactions dbTransactions, Clock clock, InvoiceCreation invoiceCreation) {
+    public OrderConfiguration(DbTransactions dbTransactions, Clock clock, InvoiceManagement invoiceManagement) {
         var persistence = new OrderPersistenceAdapterConfiguration(dbTransactions);
-        var invoiceIssuer = OrderBillingDomainAdapterConfiguration.invoiceIssuer(invoiceCreation);
-        orderPlacement = new PlaceOrderService(
+        var invoiceIssuer = OrderBillingDomainAdapterConfiguration.invoiceIssuer(invoiceManagement);
+        orderManagement = new OrderService(
                 persistence.orderStore(), invoiceIssuer, persistence.transactionRunner(), clock);
     }
 
     public void routing(HttpRules rules) {
-        OrderWebAdapterConfiguration.routing(rules, orderPlacement);
+        OrderWebAdapterConfiguration.routing(rules, orderManagement);
     }
 }
 ```
@@ -1555,7 +1554,7 @@ public final class ShopConfiguration {
         routing.addFeature(new CloseOnStop(dbTransactions));
 
         var billing = new BillingConfiguration(dbTransactions, clock);
-        var order = new OrderConfiguration(dbTransactions, clock, billing.invoiceCreation());
+        var order = new OrderConfiguration(dbTransactions, clock, billing.invoiceManagement());
 
         billing.routing(routing);
         order.routing(routing);
@@ -1734,6 +1733,14 @@ class ArchitectureTest {
             .and().areNotAssignableTo(Record.class)
             .should().beInterfaces();
 
+    // One incoming port per business object, named after it (OrderManagement): a port per use case fails here.
+    @ArchTest
+    static final ArchRule incomingPortsAreNamedAfterTheirBusinessObject = classes()
+            .that().resideInAPackage("..application.port.in..")
+            .and().areInterfaces()
+            .and().doNotHaveSimpleName("package-info")   // an annotated package-info compiles to an interface
+            .should().haveSimpleNameEndingWith("Management");
+
     // Interface names follow the usual Java conventions (https://www.baeldung.com/java-interface-naming-conventions):
     // a noun or an adjective, no "I" prefix, no "Impl" suffix, and no Port / UseCase suffix.
     @ArchTest
@@ -1818,6 +1825,11 @@ class ArchitectureRulesDetectViolationsTest {
     @Test
     void should_detect_a_violation_when_an_adapter_is_public() {
         assertViolation(ArchitectureTest.adaptersArePackagePrivate, VIOLATIONS);
+    }
+
+    @Test
+    void should_detect_a_violation_when_an_incoming_port_is_named_after_a_use_case() {
+        assertViolation(ArchitectureTest.incomingPortsAreNamedAfterTheirBusinessObject, VIOLATIONS);
     }
 
     @Test
@@ -2016,7 +2028,7 @@ Domain and command tests are plain JUnit + AssertJ. A service test mocks the out
 the work without a transaction:
 
 ```java
-// src/test/java/com/example/shop/application/service/PlaceOrderServiceTest.java
+// src/test/java/com/example/shop/application/service/OrderServiceTest.java
 package com.example.shop.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -2037,7 +2049,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-class PlaceOrderServiceTest {
+class OrderServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-01-01T10:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
@@ -2052,8 +2064,8 @@ class PlaceOrderServiceTest {
 
     private final OrderStore orderStore = mock(OrderStore.class);
     private final ShipmentRequester shipmentRequester = mock(ShipmentRequester.class);
-    private final PlaceOrderService service =
-            new PlaceOrderService(orderStore, shipmentRequester, NO_TRANSACTION, CLOCK);
+    private final OrderService service =
+            new OrderService(orderStore, shipmentRequester, NO_TRANSACTION, CLOCK);
 
     @Test
     void should_save_the_order_with_the_current_instant_when_it_is_placed() {

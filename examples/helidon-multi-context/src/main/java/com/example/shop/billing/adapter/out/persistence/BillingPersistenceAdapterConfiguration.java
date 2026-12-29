@@ -1,6 +1,5 @@
 package com.example.shop.billing.adapter.out.persistence;
 
-import com.example.shop.billing.application.port.out.InvoiceFinder;
 import com.example.shop.billing.application.port.out.InvoiceStore;
 import com.example.shop.billing.application.port.out.TransactionRunner;
 import com.example.shop.common.persistence.DbTransactions;
@@ -24,10 +23,6 @@ public final class BillingPersistenceAdapterConfiguration {
     }
 
     public InvoiceStore invoiceStore() {
-        return invoicePersistenceAdapter;
-    }
-
-    public InvoiceFinder invoiceFinder() {
         return invoicePersistenceAdapter;
     }
 

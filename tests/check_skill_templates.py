@@ -38,7 +38,7 @@ STUBS = [
     "package com.example.shop.order.application.port.in;\n"
     "public record SendCancellationNoticeCommand(com.example.shop.order.domain.OrderId orderId) {}",
     "package com.example.shop.order.application.port.in;\n"
-    "public interface NotificationSending { void sendCancellationNotice(SendCancellationNoticeCommand command); }",
+    "public interface NotificationManagement { void sendCancellationNotice(SendCancellationNoticeCommand command); }",
 ]
 
 TYPE = re.compile(r"^(?:@\w+(?:\(.*\))? )?(?:public |final |abstract |sealed )*"

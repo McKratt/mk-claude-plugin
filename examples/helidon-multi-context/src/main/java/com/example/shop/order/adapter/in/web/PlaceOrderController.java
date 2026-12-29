@@ -1,6 +1,6 @@
 package com.example.shop.order.adapter.in.web;
 
-import com.example.shop.order.application.port.in.OrderPlacement;
+import com.example.shop.order.application.port.in.OrderManagement;
 import com.example.shop.order.application.port.in.PlaceOrderCommand;
 import io.helidon.http.Status;
 import io.helidon.webserver.http.HttpRules;
@@ -27,7 +27,7 @@ class PlaceOrderController implements HttpService {
     record Problem(String title, int status, String detail) {
     }
 
-    private final OrderPlacement orderPlacement;
+    private final OrderManagement orderManagement;
 
     @Override
     public void routing(HttpRules rules) {
@@ -41,7 +41,7 @@ class PlaceOrderController implements HttpService {
             var command = new PlaceOrderCommand(lines.stream()
                     .map(line -> new PlaceOrderCommand.Line(line.sku(), line.quantity()))
                     .toList());
-            var id = orderPlacement.placeOrder(command).value();
+            var id = orderManagement.placeOrder(command).value();
             response.status(Status.CREATED_201).send(new Response(id));
         } catch (IllegalArgumentException e) {
             // Self-validating commands and domain rules throw IllegalArgumentException.

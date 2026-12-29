@@ -1,7 +1,7 @@
 {
   "name": "mk-java",
   "description": "Java skills and agents shared by the McKratt plugins: Java 25 language rules (records, sealed types, pattern matching, virtual threads, JSpecify), testing rules (use case tests first, Testcontainers, WireMock, failsafe, AssertJ, BDD Mockito), and reviewers for both",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": {
     "name": "McKratt"
   }

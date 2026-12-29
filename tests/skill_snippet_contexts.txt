@@ -180,12 +180,12 @@ class Snippet {
     record PlaceOrderCommand(List<Line> lines) { record Line(String sku, int quantity) {} }
     record Order(String id) {}
     interface OrderStore { void save(Order order); }
-    interface OrderPlacement { String placeOrder(PlaceOrderCommand command); }
+    interface OrderManagement { String placeOrder(PlaceOrderCommand command); }
     OrderStore orderStore;
-    OrderPlacement placeOrderService;
+    OrderManagement orderService;
 $BODY
 }
-=== java-testing | class PlaceOrderServiceTest
+=== java-testing | class OrderServiceTest
 //test
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -193,7 +193,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 $BODY
 interface OrderStore {}
-class PlaceOrderService {}
+class OrderService {}
 === java-testing | shipped_twice
 //test
 import java.util.List;
@@ -274,7 +274,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 $BODY
 class OrderController {}
-interface OrderPlacement {}
+interface OrderManagement {}
 === spring-testing | class OrderQueryTest
 //test
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;

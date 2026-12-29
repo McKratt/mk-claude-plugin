@@ -79,9 +79,9 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
 │   └── service/                 # optional domain services: a domain operation spanning several aggregates
 ├── application/
 │   ├── port/
-│   │   ├── in/                  # incoming ports (use cases) + one command per use case
+│   │   ├── in/                  # incoming ports: one *Management per business object, one command per use case
 │   │   └── out/                 # outgoing ports, including TransactionRunner (rule 5)
-│   └── service/                 # application services *Service: implement incoming ports, own transactions
+│   └── service/                 # application services: one *Service per business object, own transactions
 └── adapter/                     # each adapter package exposes one public *AdapterConfiguration (rule 7)
     ├── in/web/                  # *Controller implementing Helidon's HttpService, web models
     ├── out/persistence/         # persistence adapter (JDBC + Hikari), JdbcTransactionRunner, SQL
@@ -108,17 +108,24 @@ main class may depend on them.
    - **Lombok and JSpecify are allowed in `domain` and `application`** (compile-time annotations only). Mark the
      domain, service and port packages `@NullMarked` in a `package-info.java` and annotate the rare nullable value
      with `@Nullable`.
-2. **One narrow incoming port per use case** (an interface in `port/in`), named as a noun for what it offers
-   (for example `OrderPlacement`, `InvoiceLookup`). Avoid "broad" service interfaces.
-3. **Outgoing ports** (interfaces in `port/out`) are named as a noun for the role they play, for example
-   `OrderStore`, `InvoiceFinder`, `ShipmentRequester`, and are defined by the application, implemented by adapters.
+2. **One incoming port per business object** (an interface in `port/in`), named `<Object>Management` (`OrderManagement`,
+   `InvoiceManagement`), with one method per use case. A business object is an aggregate, or a concept the application
+   treats as one; an operation touching two goes on the port of the one it creates, otherwise of the one the
+   use case is named after (placing an order that decrements the stock: `OrderManagement`). No interface per use
+   case: each one is one more dependency to inject into the incoming adapters.
+3. **Outgoing ports** (interfaces in `port/out`): **one per business object and target system**, defined by the
+   application, implemented by adapters. The persistence port is `<Object>Store`, even when it only reads (`OrderStore`
+   saves and finds). A port to another target is named for the role it plays (`InvoiceIssuer`, `ShipmentRequester`) and
+   gains methods as needed. `TransactionRunner` (rule 5) is
+   technical: it stays a port of its own.
    **Interface names follow the usual Java conventions** ([Baeldung](https://www.baeldung.com/java-interface-naming-conventions)):
    a noun for a polymorphic interface or an adjective for a capability, the implementation combining its specialty
    with the interface name. **Never** a `Port` or `UseCase` suffix, an `I` prefix or an `Impl` suffix.
    Ports are recognized by their package, not by their name.
 4. **Each use case has its own input model** (a command). It validates itself in its constructor.
    Use a Java `record` with a compact constructor. Business rules belong in the domain, not in the command.
-5. **Application services** in `application/service` implement the incoming port, orchestrate domain objects and
+5. **Application services** in `application/service`, **one per business object** (`OrderService`), implement its
+   incoming port, orchestrate domain objects and
    outgoing ports, and own the cross-cutting concerns of the use case; they hold no business rule. They are `public`,
    carry no annotation, and are created with `new` by their context's configuration.
    **Domain services** in `domain/service` are optional: create one only for a domain operation that does not belong
@@ -146,7 +153,7 @@ main class may depend on them.
    itself (`HttpRules` has no error handler; `HttpRouting.Builder.error(...)` is for application-wide handlers).
 8. **Joining two bounded contexts of the application.** The source context defines an outgoing port
    (`application/port/out`, in its own language and types). It is implemented by a `<Target>DomainAdapter` in
-   `adapter/out/<target-context>/`, which calls the target context's **incoming port** (a use case interface) directly and
+   `adapter/out/<target-context>/`, which calls the target context's **incoming port** (`<Object>Management`) directly and
    converts the source's types to the target's command. Nothing else of the target context may be used: not its
    domain, services, outgoing ports or adapters. Wiring: with several contexts, each `<Context>Configuration` is an
    instance class (its constructor creates adapters and services; it exposes the incoming ports other contexts need
@@ -212,7 +219,7 @@ main class may depend on them.
     With several contexts, **each context owns a database schema** (for example `shop_order`, `shop_billing`) and
     migrates it with its own Flyway (`.schemas("shop_billing").locations("classpath:db/migration/billing")`, which
     also keeps its history table in that schema); its SQL names the schema, and no foreign key crosses contexts.
-14. **Naming**: interfaces as in rule 3, `*Service`, `*Controller`, `*PersistenceAdapter`, `*DomainAdapter`,
+14. **Naming**: incoming ports as in rule 2, other interfaces as in rule 3, `*Service`, `*Controller`, `*PersistenceAdapter`, `*DomainAdapter`,
     `<Target>RestAdapter` (or the technology used), `JdbcTransactionRunner`, `DbTransactions`, `CloseOnStop`,
     `<Context><Kind>AdapterConfiguration`, `<Context>Configuration`, `<App>Configuration`,
     `<App>Application`.
@@ -288,8 +295,12 @@ Complement with, in this order of importance:
 
 ## 7. When adding to an existing project
 
-- Add a new use case: new incoming port + command in `port/in`, application service in `application/service` (created
-  in `configuration/<Context>Configuration`), any new outgoing port in `port/out`, then adapter changes. Never skip the port.
+- Add a new use case: a new method on the object's incoming port, its command in `port/in`, and its implementation in the
+  object's application service; any new outgoing operation goes on the existing port for that object and target; then
+  adapter changes. A new port and service (created in `configuration/<Context>Configuration`) only for a new business
+  object. Never skip the port.
+  If the object still has several incoming ports, services or stores (one per use case), propose merging them into
+  `<Object>Management`, `<Object>Service` and `<Object>Store` first; never add another one beside them.
   Business rules go in `domain` (or a domain service in `domain/service` when they span several aggregates).
 - Add a new bounded context: new `<base>/<context>/` package with the same internal layout and its file
   `configuration/<Context>Configuration`. If the application had a single context until now, move its `domain`,
@@ -317,6 +328,9 @@ Complement with, in this order of importance:
   `hexagonal-spring` skill (`mk-spring` plugin), adapted to a container-less framework. The second-edition layout was
   confirmed by the author of these plugins with a photo of page 28; the book repository switched to it on 2023-06-09
   (commit `ebdb694`).
+- **Deliberate departure from the book on ports**: it prefers one narrow port per use case (Interface Segregation).
+  Grouping them per business object keeps interfaces, and injections into incoming adapters, from multiplying, at the
+  cost of services that grow with their operations.
 - Helidon 27: upgrade guide (`docs/guides/upgrade/27.md` of tag `27.0.3`, published at
   https://helidon.io/docs/core/v27/guides/upgrade/27), application parent POM (`applications/parent/pom.xml`: Java 27),
   `CHANGELOG.md` ("Helidon 4 is considered an LTS release. Helidon 29 will be the next LTS release."; "NOTABLE

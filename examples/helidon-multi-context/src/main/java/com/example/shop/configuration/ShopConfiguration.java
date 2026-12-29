@@ -21,7 +21,7 @@ public final class ShopConfiguration {
         routing.addFeature(new CloseOnStop(dbTransactions));
 
         var billing = new BillingConfiguration(dbTransactions, clock);
-        var order = new OrderConfiguration(dbTransactions, clock, billing.invoiceCreation());
+        var order = new OrderConfiguration(dbTransactions, clock, billing.invoiceManagement());
 
         billing.routing(routing);
         order.routing(routing);

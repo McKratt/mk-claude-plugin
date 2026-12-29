@@ -83,6 +83,11 @@ class ArchitectureRulesDetectViolationsTest {
     }
 
     @Test
+    void should_detect_a_violation_when_an_incoming_port_is_named_after_a_use_case() {
+        assertViolation(ArchitectureTest.incomingPortsAreNamedAfterTheirBusinessObject, VIOLATIONS);
+    }
+
+    @Test
     void should_detect_a_violation_when_an_interface_is_named_with_a_port_suffix_or_i_prefix() {
         assertViolation(ArchitectureTest.interfaceNamesFollowJavaConventions, VIOLATIONS);
     }

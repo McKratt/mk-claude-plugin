@@ -2,10 +2,8 @@ package com.example.shop.order.adapter.in.web;
 
 import com.example.shop.order.application.port.in.CancelOrderCommand;
 import com.example.shop.order.application.port.in.FindOrderQuery;
-import com.example.shop.order.application.port.in.OrderCancellation;
-import com.example.shop.order.application.port.in.OrderLookup;
+import com.example.shop.order.application.port.in.OrderManagement;
 import com.example.shop.order.application.port.in.OrderNotFoundException;
-import com.example.shop.order.application.port.in.OrderPlacement;
 import com.example.shop.order.application.port.in.PlaceOrderCommand;
 import com.example.shop.order.domain.Order;
 import com.example.shop.order.domain.OrderId;
@@ -42,9 +40,7 @@ class OrderController {
     record OrderResponse(UUID id, String status, List<Request.Line> lines) {
     }
 
-    private final OrderPlacement orderPlacement;
-    private final OrderCancellation orderCancellation;
-    private final OrderLookup orderLookup;
+    private final OrderManagement orderManagement;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -53,19 +49,19 @@ class OrderController {
         var command = new PlaceOrderCommand(lines.stream()
                 .map(line -> new PlaceOrderCommand.Line(line.sku(), line.quantity()))
                 .toList());
-        return new Response(orderPlacement.placeOrder(command).value());
+        return new Response(orderManagement.placeOrder(command).value());
     }
 
     @GetMapping("/{id}")
     OrderResponse find(@PathVariable("id") UUID id) {
-        var order = orderLookup.findOrder(new FindOrderQuery(new OrderId(id)));
+        var order = orderManagement.findOrder(new FindOrderQuery(new OrderId(id)));
         return toResponse(order);
     }
 
     @PostMapping("/{id}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void cancel(@PathVariable("id") UUID id) {
-        orderCancellation.cancelOrder(new CancelOrderCommand(new OrderId(id)));
+        orderManagement.cancelOrder(new CancelOrderCommand(new OrderId(id)));
     }
 
     private static OrderResponse toResponse(Order order) {

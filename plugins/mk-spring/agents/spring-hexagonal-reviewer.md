@@ -35,7 +35,11 @@ You never modify files.
    The second edition's layout (`application/domain/model`, `application/domain/service`) is an observation: the skill
    uses the first edition's `domain` and `application/service`.
 2. **Ports.** Incoming ports (use cases) live in `application/port/in`;
-   outgoing ports live in `application/port/out`. Each use case has its own narrow interface. Interfaces are named
+   outgoing ports live in `application/port/out`. There is **one incoming port per business
+   object** (`<Object>Management`, one method per use case) and **one outgoing port per business object and target
+   system** (persistence: `<Object>Store`). Violations: two incoming ports, two application services, or two outgoing
+   ports to the same target, for the same business object. A single port under another
+   name is an observation. A business object is an aggregate or a concept treated as one. Interfaces are named
    as a noun or an adjective following Java conventions (https://www.baeldung.com/java-interface-naming-conventions):
    a `Port` or `UseCase` suffix, an `I` prefix or an `Impl` suffix is a violation. An outgoing port returning `null`
    for an absent value instead of `Optional` is a finding.
@@ -74,7 +78,7 @@ You never modify files.
 7. **Mapping.** Each boundary has an explicit mapping strategy. Undocumented shortcuts are findings.
 8. **Bounded contexts of the application.** Each `<base>/<context>/` is its own hexagon. A context reaches
    another context only through an outgoing port of its own, implemented by a
-   `*DomainAdapter` in `adapter/out/<target-context>/` that uses the target's incoming port (the use case interface and its command)
+   `*DomainAdapter` in `adapter/out/<target-context>/` that uses the target's incoming port (`<Object>Management` and its command)
    and nothing else of the target (no domain, services, outgoing ports or adapters). Anything else is a violation.
    **Structure.** The base package is the application: one `common` package and one `configuration` package directly
    under it, and either the hexagon itself (a single bounded context: `domain`, `application`, `adapter` directly in

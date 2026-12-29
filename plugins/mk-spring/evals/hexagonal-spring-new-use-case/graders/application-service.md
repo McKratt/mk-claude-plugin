@@ -1,4 +1,4 @@
 ---
 type: regex
 ---
-\bapplication/service/\w+Service\.java
+\bapplication/service/OrderService\.java

@@ -140,6 +140,14 @@ class ArchitectureTest {
             .and().areNotAssignableTo(Throwable.class)  // OrderNotFoundException lives next to the incoming ports
             .should().beInterfaces();
 
+    // One incoming port per business object, named after it (OrderManagement): a port per use case fails here.
+    @ArchTest
+    static final ArchRule incomingPortsAreNamedAfterTheirBusinessObject = classes()
+            .that().resideInAPackage("..application.port.in..")
+            .and().areInterfaces()
+            .and().doNotHaveSimpleName("package-info")   // an annotated package-info compiles to an interface
+            .should().haveSimpleNameEndingWith("Management");
+
     // Interface names follow the usual Java conventions (https://www.baeldung.com/java-interface-naming-conventions):
     // a noun or an adjective, no "I" prefix, no "Impl" suffix, and no Port / UseCase suffix.
     @ArchTest

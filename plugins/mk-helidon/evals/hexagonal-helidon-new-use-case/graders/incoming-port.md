@@ -1,4 +1,4 @@
 ---
 type: regex
 ---
-\bapplication/port/in/\w+\.java
+\bapplication/port/in/OrderManagement\.java

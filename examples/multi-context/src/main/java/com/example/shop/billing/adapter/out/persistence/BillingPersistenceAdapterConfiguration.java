@@ -1,6 +1,5 @@
 package com.example.shop.billing.adapter.out.persistence;
 
-import com.example.shop.billing.application.port.out.InvoiceFinder;
 import com.example.shop.billing.application.port.out.InvoiceStore;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -9,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 class BillingPersistenceAdapterConfiguration {
 
     @Bean
-    InvoicePersistenceAdapter invoicePersistenceAdapter(SpringDataInvoiceRepository repository) {
+    InvoiceStore invoiceStore(SpringDataInvoiceRepository repository) {
         return new InvoicePersistenceAdapter(repository);
     }
 }

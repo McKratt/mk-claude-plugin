@@ -1,7 +1,7 @@
 package com.example.shop.billing.adapter.in.web;
 
 import com.example.shop.billing.application.port.in.FindInvoiceByOrderQuery;
-import com.example.shop.billing.application.port.in.InvoiceLookup;
+import com.example.shop.billing.application.port.in.InvoiceManagement;
 import com.example.shop.billing.application.port.in.InvoiceNotFoundException;
 import java.time.Instant;
 import java.util.UUID;
@@ -24,11 +24,11 @@ class InvoiceController {
     record Response(UUID id, UUID orderId, int itemCount, Instant issuedAt) {
     }
 
-    private final InvoiceLookup invoiceLookup;
+    private final InvoiceManagement invoiceManagement;
 
     @GetMapping("/by-order/{orderId}")
     Response findByOrder(@PathVariable("orderId") UUID orderId) {
-        var invoice = invoiceLookup.findByOrder(new FindInvoiceByOrderQuery(orderId));
+        var invoice = invoiceManagement.findByOrder(new FindInvoiceByOrderQuery(orderId));
         return new Response(invoice.getId(), invoice.getOrderId(), invoice.getItemCount(), invoice.getIssuedAt());
     }
 

@@ -1,14 +1,13 @@
 package com.example.shop.billing.adapter.out.persistence;
 
 import com.example.shop.billing.domain.Invoice;
-import com.example.shop.billing.application.port.out.InvoiceFinder;
 import com.example.shop.billing.application.port.out.InvoiceStore;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor
-class InvoicePersistenceAdapter implements InvoiceStore, InvoiceFinder {
+class InvoicePersistenceAdapter implements InvoiceStore {
 
     private final SpringDataInvoiceRepository repository;
 

@@ -1,7 +1,6 @@
 package com.example.shop.billing.adapter.out.persistence;
 
 import com.example.shop.billing.domain.Invoice;
-import com.example.shop.billing.application.port.out.InvoiceFinder;
 import com.example.shop.billing.application.port.out.InvoiceStore;
 import com.example.shop.common.persistence.DbTransactions;
 import java.sql.ResultSet;
@@ -17,7 +16,7 @@ import lombok.RequiredArgsConstructor;
  * OffsetDateTime natively through setObject and getObject.
  */
 @RequiredArgsConstructor
-class InvoicePersistenceAdapter implements InvoiceStore, InvoiceFinder {
+class InvoicePersistenceAdapter implements InvoiceStore {
 
     private final DbTransactions dbTransactions;
 

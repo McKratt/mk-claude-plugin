@@ -22,8 +22,8 @@ package com.example.shop.order.domain;
 import org.jspecify.annotations.NullMarked;
 ```
 
-An outgoing port that may find nothing returns `Optional<T>` for the absent value, never `null` (see `OrderFinder`
-below). `@Nullable` stays for the rare nullable value that is not the result of a lookup.
+An outgoing port that may find nothing returns `Optional<T>` for the absent value, never `null` (see
+`OrderStore.findById` below). `@Nullable` stays for the rare nullable value that is not the result of a lookup.
 
 ## Domain (`order/domain`)
 
@@ -119,34 +119,21 @@ public final class LoyaltyDiscount {
 
 ## Incoming ports and commands (`order/application/port/in`)
 
-One narrow port per use case: `OrderPlacement` creates, `OrderCancellation` changes the state of an existing order,
-`OrderLookup` answers a query.
-
-```java
-package com.example.shop.order.application.port.in;
-
-import com.example.shop.order.domain.OrderId;
-
-public interface OrderPlacement {
-    OrderId placeOrder(PlaceOrderCommand command);
-}
-```
-
-```java
-package com.example.shop.order.application.port.in;
-
-public interface OrderCancellation {
-    /** @throws OrderNotFoundException when the order does not exist */
-    void cancelOrder(CancelOrderCommand command);
-}
-```
+One port per business object: `OrderManagement` carries every use case of the order, one method each, with its own
+command or query.
 
 ```java
 package com.example.shop.order.application.port.in;
 
 import com.example.shop.order.domain.Order;
+import com.example.shop.order.domain.OrderId;
 
-public interface OrderLookup {
+public interface OrderManagement {
+    OrderId placeOrder(PlaceOrderCommand command);
+
+    /** @throws OrderNotFoundException when the order does not exist */
+    void cancelOrder(CancelOrderCommand command);
+
     /** @throws OrderNotFoundException when the order does not exist */
     Order findOrder(FindOrderQuery query);
 }
@@ -178,8 +165,8 @@ public record FindOrderQuery(OrderId orderId) {
 }
 ```
 
-`OrderNotFoundException` is the application's way to say "no such order". It sits next to the incoming ports that
-throw it, so the web adapter can catch it without touching a service.
+`OrderNotFoundException` is the application's way to say "no such order". It sits next to the incoming port that
+throws it, so the web adapter can catch it without touching a service.
 
 ```java
 package com.example.shop.order.application.port.in;
@@ -227,20 +214,12 @@ public record PlaceOrderCommand(List<Line> lines) {
 package com.example.shop.order.application.port.out;
 
 import com.example.shop.order.domain.Order;
-
-public interface OrderStore {
-    void save(Order order);
-}
-```
-
-```java
-package com.example.shop.order.application.port.out;
-
-import com.example.shop.order.domain.Order;
 import com.example.shop.order.domain.OrderId;
 import java.util.Optional;
 
-public interface OrderFinder {
+public interface OrderStore {
+    void save(Order order);
+
     /** An absent order is an empty Optional, never null. */
     Optional<Order> findById(OrderId id);
 }
@@ -248,24 +227,31 @@ public interface OrderFinder {
 
 ## Application service (`order/application/service`)
 
+One service per business object, implementing its port. Each method chooses its own transaction (read-only for a
+query). A state change loads, calls the domain behavior and saves: the business rule (no cancelling once shipped)
+stays in `Order`.
+
 ```java
 package com.example.shop.order.application.service;
 
+import com.example.shop.order.application.port.in.CancelOrderCommand;
+import com.example.shop.order.application.port.in.FindOrderQuery;
+import com.example.shop.order.application.port.in.OrderManagement;
+import com.example.shop.order.application.port.in.OrderNotFoundException;
 import com.example.shop.order.application.port.in.PlaceOrderCommand;
-import com.example.shop.order.application.port.in.OrderPlacement;
 import com.example.shop.order.application.port.out.OrderStore;
 import com.example.shop.order.domain.Order;
 import com.example.shop.order.domain.OrderId;
 import org.springframework.transaction.annotation.Transactional;
 
-// Application service: runs the use case and owns its cross-cutting concerns (here the transaction).
-// No @Service: the bean is declared in OrderConfiguration. Put @Transactional on methods, never on the class,
-// so queries can be read-only.
-public class PlaceOrderService implements OrderPlacement {
+// Application service: runs the use cases of one business object and owns their cross-cutting concerns (here the
+// transaction). No @Service: the bean is declared in OrderConfiguration. Put @Transactional on methods, never on the
+// class, so queries can be read-only.
+public class OrderService implements OrderManagement {
 
     private final OrderStore orderStore;
 
-    public PlaceOrderService(OrderStore orderStore) {
+    public OrderService(OrderStore orderStore) {
         this.orderStore = orderStore;
     }
 
@@ -279,67 +265,23 @@ public class PlaceOrderService implements OrderPlacement {
         orderStore.save(order);
         return order.id();
     }
-}
-```
-
-State change: load, call the domain behavior, save. The business rule (no cancelling once shipped) stays in `Order`.
-
-```java
-package com.example.shop.order.application.service;
-
-import com.example.shop.order.application.port.in.CancelOrderCommand;
-import com.example.shop.order.application.port.in.OrderCancellation;
-import com.example.shop.order.application.port.in.OrderNotFoundException;
-import com.example.shop.order.application.port.out.OrderFinder;
-import com.example.shop.order.application.port.out.OrderStore;
-import org.springframework.transaction.annotation.Transactional;
-
-public class CancelOrderService implements OrderCancellation {
-
-    private final OrderFinder orderFinder;
-    private final OrderStore orderStore;
-
-    public CancelOrderService(OrderFinder orderFinder, OrderStore orderStore) {
-        this.orderFinder = orderFinder;
-        this.orderStore = orderStore;
-    }
 
     @Override
     @Transactional
     public void cancelOrder(CancelOrderCommand command) {
-        var order = orderFinder.findById(command.orderId())
-                .orElseThrow(() -> new OrderNotFoundException(command.orderId()));
+        var order = load(command.orderId());
         order.cancel();
         orderStore.save(order);
-    }
-}
-```
-
-Query: a read-only transaction on the method.
-
-```java
-package com.example.shop.order.application.service;
-
-import com.example.shop.order.application.port.in.FindOrderQuery;
-import com.example.shop.order.application.port.in.OrderLookup;
-import com.example.shop.order.application.port.in.OrderNotFoundException;
-import com.example.shop.order.application.port.out.OrderFinder;
-import com.example.shop.order.domain.Order;
-import org.springframework.transaction.annotation.Transactional;
-
-public class FindOrderService implements OrderLookup {
-
-    private final OrderFinder orderFinder;
-
-    public FindOrderService(OrderFinder orderFinder) {
-        this.orderFinder = orderFinder;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Order findOrder(FindOrderQuery query) {
-        return orderFinder.findById(query.orderId())
-                .orElseThrow(() -> new OrderNotFoundException(query.orderId()));
+        return load(query.orderId());
+    }
+
+    private Order load(OrderId id) {
+        return orderStore.findById(id).orElseThrow(() -> new OrderNotFoundException(id));
     }
 }
 ```
@@ -352,14 +294,9 @@ its bounded context in the single `configuration` package.
 ```java
 package com.example.shop.configuration;
 
-import com.example.shop.order.application.port.in.OrderCancellation;
-import com.example.shop.order.application.port.in.OrderLookup;
-import com.example.shop.order.application.port.in.OrderPlacement;
-import com.example.shop.order.application.port.out.OrderFinder;
+import com.example.shop.order.application.port.in.OrderManagement;
 import com.example.shop.order.application.port.out.OrderStore;
-import com.example.shop.order.application.service.CancelOrderService;
-import com.example.shop.order.application.service.FindOrderService;
-import com.example.shop.order.application.service.PlaceOrderService;
+import com.example.shop.order.application.service.OrderService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -367,18 +304,8 @@ import org.springframework.context.annotation.Configuration;
 class OrderConfiguration {
 
     @Bean
-    OrderPlacement orderPlacement(OrderStore orderStore) {
-        return new PlaceOrderService(orderStore);
-    }
-
-    @Bean
-    OrderCancellation orderCancellation(OrderFinder orderFinder, OrderStore orderStore) {
-        return new CancelOrderService(orderFinder, orderStore);
-    }
-
-    @Bean
-    OrderLookup orderLookup(OrderFinder orderFinder) {
-        return new FindOrderService(orderFinder);
+    OrderManagement orderManagement(OrderStore orderStore) {
+        return new OrderService(orderStore);
     }
 }
 ```
@@ -390,10 +317,8 @@ package com.example.shop.order.adapter.in.web;
 
 import com.example.shop.order.application.port.in.CancelOrderCommand;
 import com.example.shop.order.application.port.in.FindOrderQuery;
-import com.example.shop.order.application.port.in.OrderCancellation;
-import com.example.shop.order.application.port.in.OrderLookup;
+import com.example.shop.order.application.port.in.OrderManagement;
 import com.example.shop.order.application.port.in.OrderNotFoundException;
-import com.example.shop.order.application.port.in.OrderPlacement;
 import com.example.shop.order.application.port.in.PlaceOrderCommand;
 import com.example.shop.order.domain.Order;
 import com.example.shop.order.domain.OrderId;
@@ -416,14 +341,10 @@ class OrderController {
 
     record OrderResponse(UUID id, String status, List<Request.Line> lines) {}
 
-    private final OrderPlacement orderPlacement;
-    private final OrderCancellation orderCancellation;
-    private final OrderLookup orderLookup;
+    private final OrderManagement orderManagement;
 
-    OrderController(OrderPlacement orderPlacement, OrderCancellation orderCancellation, OrderLookup orderLookup) {
-        this.orderPlacement = orderPlacement;
-        this.orderCancellation = orderCancellation;
-        this.orderLookup = orderLookup;
+    OrderController(OrderManagement orderManagement) {
+        this.orderManagement = orderManagement;
     }
 
     @PostMapping
@@ -433,18 +354,18 @@ class OrderController {
                 request.lines().stream()
                         .map(l -> new PlaceOrderCommand.Line(l.sku(), l.quantity()))
                         .toList());
-        return new Response(orderPlacement.placeOrder(command).value());
+        return new Response(orderManagement.placeOrder(command).value());
     }
 
     @GetMapping("/{id}")
     OrderResponse find(@PathVariable("id") UUID id) {
-        return toResponse(orderLookup.findOrder(new FindOrderQuery(new OrderId(id))));
+        return toResponse(orderManagement.findOrder(new FindOrderQuery(new OrderId(id))));
     }
 
     @PostMapping("/{id}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void cancel(@PathVariable("id") UUID id) {
-        orderCancellation.cancelOrder(new CancelOrderCommand(new OrderId(id)));
+        orderManagement.cancelOrder(new CancelOrderCommand(new OrderId(id)));
     }
 
     private static OrderResponse toResponse(Order order) {
@@ -541,13 +462,12 @@ interface SpringDataOrderRepository extends JpaRepository<OrderJpaEntity, UUID> 
 ```java
 package com.example.shop.order.adapter.out.persistence;
 
-import com.example.shop.order.application.port.out.OrderFinder;
 import com.example.shop.order.application.port.out.OrderStore;
 import com.example.shop.order.domain.Order;
 import com.example.shop.order.domain.OrderId;
 import java.util.Optional;
 
-class OrderPersistenceAdapter implements OrderStore, OrderFinder {
+class OrderPersistenceAdapter implements OrderStore {
 
     private final SpringDataOrderRepository repository;
 
@@ -584,16 +504,15 @@ class OrderPersistenceAdapter implements OrderStore, OrderFinder {
 ```java
 package com.example.shop.order.adapter.out.persistence;
 
+import com.example.shop.order.application.port.out.OrderStore;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 class OrderPersistenceAdapterConfiguration {
 
-    // One adapter implements two outgoing ports (OrderStore and OrderFinder): declare the bean with the adapter
-    // type, Spring injects it wherever either port is needed.
     @Bean
-    OrderPersistenceAdapter orderPersistenceAdapter(SpringDataOrderRepository repository) {
+    OrderStore orderStore(SpringDataOrderRepository repository) {
         return new OrderPersistenceAdapter(repository);
     }
 }
@@ -638,7 +557,6 @@ record by its component names, with `snake_case` columns matched to `camelCase` 
 ```java
 package com.example.shop.order.adapter.out.persistence;
 
-import com.example.shop.order.application.port.out.OrderFinder;
 import com.example.shop.order.application.port.out.OrderStore;
 import com.example.shop.order.domain.Order;
 import com.example.shop.order.domain.OrderId;
@@ -648,7 +566,7 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-class OrderPersistenceAdapter implements OrderStore, OrderFinder {
+class OrderPersistenceAdapter implements OrderStore {
 
     record OrderRow(UUID id, String status) {}
 
@@ -732,6 +650,7 @@ class OrderPersistenceAdapter implements OrderStore, OrderFinder {
 ```java
 package com.example.shop.order.adapter.out.persistence;
 
+import com.example.shop.order.application.port.out.OrderStore;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -740,7 +659,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class OrderPersistenceAdapterConfiguration {
 
     @Bean
-    OrderPersistenceAdapter orderPersistenceAdapter(JdbcClient jdbcClient) {
+    OrderStore orderStore(JdbcClient jdbcClient) {
         return new OrderPersistenceAdapter(jdbcClient);
     }
 }
@@ -775,15 +694,14 @@ public interface OrderEvents {
 }
 ```
 
-`CancelOrderService` takes the port and publishes after saving (its `@Bean` method in `OrderConfiguration` and its unit
-test get the extra `OrderEvents` argument and mock):
+`OrderService` takes the port and publishes after saving (the `orderManagement` `@Bean` method in `OrderConfiguration` and
+the unit test get the extra `OrderEvents` argument and mock):
 
 ```java
 @Override
 @Transactional
 public void cancelOrder(CancelOrderCommand command) {
-    var order = orderFinder.findById(command.orderId())
-            .orElseThrow(() -> new OrderNotFoundException(command.orderId()));
+    var order = load(command.orderId());
     if (order.status() == Order.Status.CANCELLED) {
         return;   // already cancelled: nothing changes, so nothing is saved and no event is published
     }
@@ -848,24 +766,24 @@ adapter (for example `adapter/in/event`, package-private, calling an incoming po
 ```java
 package com.example.shop.order.adapter.in.event;
 
-import com.example.shop.order.application.port.in.NotificationSending;
+import com.example.shop.order.application.port.in.NotificationManagement;
 import com.example.shop.order.application.port.in.SendCancellationNoticeCommand;
 import com.example.shop.order.domain.OrderCancelled;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-// NotificationSending and its command are a hypothetical use case of the same context.
+// NotificationManagement and its command are hypothetical: notification is treated as a business object of its own.
 class OrderCancelledListener {
 
-    private final NotificationSending notificationSending;   // an incoming port
+    private final NotificationManagement notificationManagement;   // an incoming port
 
-    OrderCancelledListener(NotificationSending notificationSending) {
-        this.notificationSending = notificationSending;
+    OrderCancelledListener(NotificationManagement notificationManagement) {
+        this.notificationManagement = notificationManagement;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     void on(OrderCancelled event) {
-        notificationSending.sendCancellationNotice(new SendCancellationNoticeCommand(event.orderId()));
+        notificationManagement.sendCancellationNotice(new SendCancellationNoticeCommand(event.orderId()));
     }
 }
 ```
@@ -888,7 +806,7 @@ Target context `billing`: incoming port and command (`billing/application/port/i
 ```java
 package com.example.shop.billing.application.port.in;
 
-public interface InvoiceCreation {
+public interface InvoiceManagement {
     void createInvoice(CreateInvoiceCommand command);
 }
 ```
@@ -928,22 +846,22 @@ incoming port directly and converts `order` types into the target's command.
 package com.example.shop.order.adapter.out.billing;
 
 import com.example.shop.billing.application.port.in.CreateInvoiceCommand;
-import com.example.shop.billing.application.port.in.InvoiceCreation;
+import com.example.shop.billing.application.port.in.InvoiceManagement;
 import com.example.shop.order.domain.Order;
 import com.example.shop.order.application.port.out.InvoiceIssuer;
 
 class BillingDomainAdapter implements InvoiceIssuer {
 
-    private final InvoiceCreation invoiceCreation;
+    private final InvoiceManagement invoiceManagement;
 
-    BillingDomainAdapter(InvoiceCreation invoiceCreation) {
-        this.invoiceCreation = invoiceCreation;
+    BillingDomainAdapter(InvoiceManagement invoiceManagement) {
+        this.invoiceManagement = invoiceManagement;
     }
 
     @Override
     public void createInvoiceFor(Order order) {
         int itemCount = order.lines().stream().mapToInt(Order.Line::quantity).sum();
-        invoiceCreation.createInvoice(new CreateInvoiceCommand(order.id().value(), itemCount));
+        invoiceManagement.createInvoice(new CreateInvoiceCommand(order.id().value(), itemCount));
     }
 }
 ```
@@ -951,7 +869,7 @@ class BillingDomainAdapter implements InvoiceIssuer {
 ```java
 package com.example.shop.order.adapter.out.billing;
 
-import com.example.shop.billing.application.port.in.InvoiceCreation;
+import com.example.shop.billing.application.port.in.InvoiceManagement;
 import com.example.shop.order.application.port.out.InvoiceIssuer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -960,13 +878,13 @@ import org.springframework.context.annotation.Configuration;
 class OrderBillingDomainAdapterConfiguration {
 
     @Bean
-    InvoiceIssuer invoiceIssuer(InvoiceCreation invoiceCreation) {
-        return new BillingDomainAdapter(invoiceCreation);
+    InvoiceIssuer invoiceIssuer(InvoiceManagement invoiceManagement) {
+        return new BillingDomainAdapter(invoiceManagement);
     }
 }
 ```
 
-`PlaceOrderService` then takes an `InvoiceIssuer` in its constructor and calls
+`OrderService` then takes an `InvoiceIssuer` in its constructor and calls
 `invoiceIssuer.createInvoiceFor(order)` after saving. It never sees `billing`.
 
 ## Calling another application through its public API (REST example)
@@ -1069,7 +987,7 @@ shipping:
 The path, payload and base URL above are placeholders: use the real contract published by the target application.
 Keep the `RestClient` details, error mapping and retries inside this adapter.
 
-As with `InvoiceIssuer`, `PlaceOrderService` takes a `ShipmentRequester` in its constructor and calls
+As with `InvoiceIssuer`, `OrderService` takes a `ShipmentRequester` in its constructor and calls
 `shipmentRequester.requestShipmentFor(order)` after saving; the use case test below relies on it.
 
 ## Architecture test (ArchUnit)
@@ -1182,6 +1100,14 @@ class ArchitectureTest {
             .and().areNotAssignableTo(Record.class)
             .and().areNotAssignableTo(Throwable.class)   // OrderNotFoundException sits next to the incoming ports
             .should().beInterfaces();
+
+    // One incoming port per business object, named after it (OrderManagement): a port per use case fails here.
+    @ArchTest
+    static final ArchRule incomingPortsAreNamedAfterTheirBusinessObject = classes()
+            .that().resideInAPackage("..application.port.in..")
+            .and().areInterfaces()
+            .and().doNotHaveSimpleName("package-info")   // an annotated package-info compiles to an interface
+            .should().haveSimpleNameEndingWith("Management");
 
     // https://www.baeldung.com/java-interface-naming-conventions: noun or adjective, no "I" prefix, no "Impl" suffix.
     @ArchTest
@@ -1642,42 +1568,6 @@ Service test with a mocked outgoing port:
 ```java
 package com.example.shop.order.application.service;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.BDDMockito.then;
-
-import com.example.shop.order.domain.Order;
-import com.example.shop.order.application.port.in.PlaceOrderCommand;
-import com.example.shop.order.application.port.out.OrderStore;
-import java.util.List;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-
-@ExtendWith(MockitoExtension.class)
-class PlaceOrderServiceTest {
-
-    @Mock
-    private OrderStore orderStore;
-
-    @InjectMocks
-    private PlaceOrderService service;
-
-    @Test
-    void should_save_the_order_when_it_is_placed() {
-        service.placeOrder(new PlaceOrderCommand(List.of(new PlaceOrderCommand.Line("SKU-1", 2))));
-
-        then(orderStore).should().save(any(Order.class));
-    }
-}
-```
-
-Service test for the state change and the missing order:
-
-```java
-package com.example.shop.order.application.service;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -1687,7 +1577,7 @@ import static org.mockito.BDDMockito.then;
 
 import com.example.shop.order.application.port.in.CancelOrderCommand;
 import com.example.shop.order.application.port.in.OrderNotFoundException;
-import com.example.shop.order.application.port.out.OrderFinder;
+import com.example.shop.order.application.port.in.PlaceOrderCommand;
 import com.example.shop.order.application.port.out.OrderStore;
 import com.example.shop.order.domain.Order;
 import com.example.shop.order.domain.OrderId;
@@ -1700,22 +1590,26 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-class CancelOrderServiceTest {
-
-    @Mock
-    private OrderFinder orderFinder;
+class OrderServiceTest {
 
     @Mock
     private OrderStore orderStore;
 
     @InjectMocks
-    private CancelOrderService service;
+    private OrderService service;
+
+    @Test
+    void should_save_the_order_when_it_is_placed() {
+        service.placeOrder(new PlaceOrderCommand(List.of(new PlaceOrderCommand.Line("SKU-1", 2))));
+
+        then(orderStore).should().save(any(Order.class));
+    }
 
     @Test
     void should_save_the_cancelled_order_when_the_order_exists() {
         // Arrange
         var order = Order.place(List.of(new Order.Line("SKU-1", 1)));
-        given(orderFinder.findById(order.id())).willReturn(Optional.of(order));
+        given(orderStore.findById(order.id())).willReturn(Optional.of(order));
 
         // Act
         service.cancelOrder(new CancelOrderCommand(order.id()));
@@ -1729,7 +1623,7 @@ class CancelOrderServiceTest {
     void should_throw_not_found_and_save_nothing_when_the_order_does_not_exist() {
         // Arrange
         var id = OrderId.newId();
-        given(orderFinder.findById(id)).willReturn(Optional.empty());
+        given(orderStore.findById(id)).willReturn(Optional.empty());
 
         // Act and assert
         assertThatThrownBy(() -> service.cancelOrder(new CancelOrderCommand(id)))

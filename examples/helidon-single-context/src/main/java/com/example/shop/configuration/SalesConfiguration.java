@@ -3,7 +3,7 @@ package com.example.shop.configuration;
 import com.example.shop.adapter.in.web.SalesWebAdapterConfiguration;
 import com.example.shop.adapter.out.persistence.SalesPersistenceAdapterConfiguration;
 import com.example.shop.adapter.out.shipping.SalesShippingRestAdapterConfiguration;
-import com.example.shop.application.service.PlaceOrderService;
+import com.example.shop.application.service.OrderService;
 import io.helidon.config.Config;
 import io.helidon.webserver.http.HttpRouting;
 import java.time.Clock;
@@ -22,9 +22,9 @@ public final class SalesConfiguration {
         routing.addFeature(new CloseOnStop(persistence));
         var shipmentRequester = SalesShippingRestAdapterConfiguration.shipmentRequester(config.get("shipping"));
 
-        var orderPlacement = new PlaceOrderService(
+        var orderManagement = new OrderService(
                 persistence.orderStore(), shipmentRequester, persistence.transactionRunner(), clock);
 
-        SalesWebAdapterConfiguration.routing(routing, orderPlacement);
+        SalesWebAdapterConfiguration.routing(routing, orderManagement);
     }
 }

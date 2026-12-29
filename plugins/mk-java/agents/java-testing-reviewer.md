@@ -80,7 +80,7 @@ framework-independent checks below to Helidon tests.
     method name (`shouldPlaceOrder`, `placeOrderFailsWhenEmpty`), a `test` prefix (`testPlaceOrder`) or a name without
     the `should_` start is a violation; a `should_...` name without the `_when_` part is an observation. A
     `@ParameterizedTest` follows the same rule. A class is named after the class it tests with `Test`
-    (`PlaceOrderService` by `PlaceOrderServiceTest`), a use case test after the use case with `IT` (`PlaceOrderIT`);
+    (`OrderService` by `OrderServiceTest`), a use case test after the use case with `IT` (`PlaceOrderIT`);
     another name is an observation.
 11. **Structure.** Every test follows Arrange / Act / Assert, with explicit comments when the sections are not trivial.
     Arrange and Act are required; Assert may be merged with Act in a test that only checks an exception

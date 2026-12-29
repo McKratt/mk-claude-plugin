@@ -1,6 +1,5 @@
 package com.example.shop.order.adapter.out.persistence;
 
-import com.example.shop.order.application.port.out.OrderFinder;
 import com.example.shop.order.application.port.out.OrderStore;
 import com.example.shop.order.domain.Order;
 import com.example.shop.order.domain.OrderId;
@@ -8,7 +7,7 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor
-class OrderPersistenceAdapter implements OrderStore, OrderFinder {
+class OrderPersistenceAdapter implements OrderStore {
 
     private final SpringDataOrderRepository repository;
 

@@ -179,7 +179,7 @@ class OrderControllerValidationTest {
     private MockMvc mockMvc;
 
     @MockitoBean
-    private OrderPlacement orderPlacement;   // the use case: here a mock is the point of the slice
+    private OrderManagement orderManagement;   // the incoming port: here a mock is the point of the slice
 }
 ```
 
