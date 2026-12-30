@@ -22,6 +22,8 @@ jobs:
           for plugin in plugins/*/; do claude plugin validate "$plugin"; done
       - name: Check skills, agents, README and eval coverage
         run: python3 tests/check_plugin.py
+      - name: Unit tests of the shared-block check
+        run: python3 -m unittest discover -s tests -v
       - name: Unit tests of the mk-plantuml checker
         run: python3 -m unittest discover -s plugins/mk-plantuml/tests -v
       - name: Tests of the plantroute CLI (Rust)

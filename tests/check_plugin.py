@@ -7,6 +7,9 @@ whose prompt.md frontmatter lists its name in `tags`, and each plugin needs at l
 prompt where none of its skills may fire). The evals themselves run with `claude plugin eval` (see "Tests" in
 README.md).
 
+Rules written in several skills or agents sit between `<!-- shared: NAME -->` and `<!-- /shared -->`: every file
+carrying NAME must hold the same text (the number that starts a list item apart).
+
 Usage: python3 tests/check_plugin.py   (standard library only)
 """
 
@@ -21,6 +24,7 @@ PROMPT_KEYS = {"schema_version", "name", "description", "tags", "plugins", "runs
                "max_turns", "timeout_seconds", "allowed_tools", "disallowed_tools", "artifact_publish",
                "growthbook_overrides", "append_system_prompt", "env"}
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+SHARED = re.compile(r"^<!-- shared: ([\w-]+) -->\n(.*?)^<!-- /shared -->$", re.MULTILINE | re.DOTALL)
 
 errors = []
 
@@ -145,6 +149,25 @@ def check_plugin_readme(plugin, components):
             error(readme, f"does not mention `{name}`")
 
 
+def shared_block_problems(paths):
+    """Returns (path, message) for every shared block that is malformed, alone or different from its other copies."""
+    problems, copies = [], {}
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        blocks = SHARED.findall(text)
+        if not len(blocks) == text.count("<!-- shared:") == text.count("<!-- /shared -->"):
+            problems.append((path, "a shared block is left open or malformed"))
+        for name, body in blocks:
+            copies.setdefault(name, []).append((path, re.sub(r"^\d+\. ", "", body, flags=re.MULTILINE)))
+    for name, found in copies.items():
+        if len({path for path, _ in found}) < 2:
+            problems.append((found[0][0], f"shared block {name!r} is in this file only"))
+        elif len({body for _, body in found}) > 1:
+            files = ", ".join("/".join(path.parts[-4:]) for path, _ in found)
+            problems.append((found[0][0], f"shared block {name!r} differs between {files}"))
+    return problems
+
+
 def check_evals(plugin, dependencies, components):
     """The eval runs from the repository root, so each case loads its plugin and the plugin's dependencies itself."""
     evals = plugin / "evals"
@@ -211,6 +234,10 @@ def main():
         print(name)
         for component in components:
             print(f"  {component}: {', '.join(covered.get(component, [])) or '-'}")
+    documents = [path for plugin in plugins.values()
+                 for pattern in ("skills/*/SKILL.md", "agents/*.md") for path in sorted(plugin.glob(pattern))]
+    for path, message in shared_block_problems(documents):
+        error(path, message)
     if errors:
         print(f"\n{len(errors)} problem(s):", file=sys.stderr)
         for message in errors:
