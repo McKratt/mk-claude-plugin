@@ -88,12 +88,15 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
    - **Lombok and JSpecify are allowed in `domain` and `application`** (compile-time annotations only, no runtime
      framework dependency). JSpecify (`org.jspecify.annotations`) carries the null-safety contract: it is recommended to mark the
      domain, service and port packages `@NullMarked` in a `package-info.java` and annotate the rare nullable value with `@Nullable`.
+<!-- shared: incoming-ports -->
 2. **One incoming port per business object** (an interface in `port/in`), named `<Object>Management` (`OrderManagement`,
    `InvoiceManagement`), with one method per use case. A business object is an aggregate, or a concept the application
    treats as one; an operation touching two goes on the port of the one it creates, otherwise of the one the
    use case is named after (placing an order that decrements the stock: `OrderManagement`). No interface per use
    case: each one is one more dependency to inject into the incoming adapters. Adapters (controllers
    included) call the incoming port only, never the class in `application/service`.
+<!-- /shared -->
+<!-- shared: outgoing-ports -->
 3. **Outgoing ports** (interfaces in `port/out`): **one per business object and target system**, defined by the
    application, implemented by adapters. The persistence port is `<Object>Store`, even when it only reads (`OrderStore`
    saves and finds). A port to another target is named for the role it plays (`InvoiceIssuer`, `ShipmentRequester`) and
@@ -103,9 +106,12 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
    a noun for a polymorphic interface (`List`, `Connection`) or an adjective for a capability (`Comparable`), the
    implementation combining its specialty with the interface name. **Never** a `Port` or `UseCase` suffix, an `I`
    prefix or an `Impl` suffix. Ports are recognized by their package, not by their name.
+<!-- /shared -->
+<!-- shared: commands -->
 4. **Each use case has its own input model** (a command). It validates itself in its constructor.
    Use a Java `record` with a compact constructor. Business rules belong in the domain model, not in the command.
    **No Bean Validation anywhere** (`@Valid`, `jakarta.validation`, Hibernate Validator): the commands validate themselves.
+<!-- /shared -->
 5. **Application services** in `application/service`, **one per business object** (`OrderService`), implement its
    incoming port, orchestrate domain objects and
    outgoing ports, and own the cross-cutting concerns of the use case. The transaction boundary: `@Transactional` goes
@@ -117,9 +123,11 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
    to a single entity or value object, typically one spanning several aggregates. They are stateless plain Java,
    named after the operation in the ubiquitous language, use only `domain` types, and know nothing of transactions,
    security or ports; an application service calls them.
-6. **Adapters own their models.** Web request/response records and persistence models (JPA entities or, with `JdbcClient`,
-   row records) are separate from domain classes, with explicit mappers. Choose the mapping strategy per boundary (no mapping, two-way, full, one-way)
-   and record any shortcut consciously, for example in an `ARCHITECTURE.md` or an ADR.
+<!-- shared: adapter-models -->
+6. **Adapters own their models.** Web request/response records and persistence models (JPA entities or row records) are
+   separate from domain classes, with explicit mappers. Choose the mapping strategy per boundary (no mapping, two-way,
+   full, one-way) and record any shortcut consciously, for example in an `ARCHITECTURE.md` or an ADR.
+<!-- /shared -->
 7. **Adapters never depend on each other, carry no stereotype and are package-private.** No `@Component`, `@Service`
    or `@Repository` on an adapter, and no `@Transactional` (the boundary is the application service). Each adapter package except the controllers' (`adapter/in/event`, `adapter/out/persistence`, `adapter/out/event`...) holds its own `@Configuration` class (named
    `<Context><Kind>AdapterConfiguration`, for example `OrderPersistenceAdapterConfiguration`) with the `@Bean`
@@ -132,27 +140,35 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
    Errors are **RFC 9457 `ProblemDetail`**, never a custom error envelope: not found maps to 404 and
    `IllegalStateException` to 409 in the controller's handlers, while `spring.mvc.problemdetails.enabled: true` covers
    the framework's own errors without an advice class.
+<!-- shared: bounded-contexts -->
 8. **Joining two bounded contexts of the application.** The source context defines an outgoing port
    (`application/port/out`, in its own language and types). It is implemented by a `<Target>DomainAdapter` in
    `adapter/out/<target-context>/`, which calls the target context's **incoming port** (`<Object>Management`) directly and
    converts the source's types to the target's command. Nothing else of the target context may be used: not its
    domain, services, outgoing ports or adapters. The source's application layer only ever sees its own port.
+<!-- /shared -->
+<!-- shared: other-applications -->
 9. **Calling another application** (another service, for example a third party) goes through its **public API**, for
    example a REST service, but it can be another technology (messaging, gRPC...). The source defines an outgoing port in its
    `application/port/out`, implemented by an adapter in `adapter/out/<target>/` (for example
-   `<Target>RestAdapter`) that calls the target's public API and maps the response to the source's own model. Like every adapter, it is
+   `<Target>RestAdapter`) that calls the target's public API and maps the response to the source's own model.
+   There is **no compile-time dependency** between the two applications. If the API technology is not stated, ask the user.
+<!-- /shared -->
+   Like every adapter, it is
    created by a `@Configuration` class in its package (rule 7).
    Outgoing HTTP goes through Spring's `RestClient`, built from the injected auto-configured `RestClient.Builder`, never
    through a raw HTTP client (`java.net.http`, Apache or OkHttp types in application code).
-   There is **no compile-time dependency** between the two applications. If the API technology is not stated, ask the user.
+<!-- shared: common -->
 10. **`common`** (one package, directly under the base package) holds utilities usable anywhere in the application
     (all its contexts and layers). It depends on neither `domain`, `application`, `adapter` nor `configuration`.
-    It is not shared with other applications (rule 9).
+    It is not shared with other applications (see "Calling another application").
+<!-- /shared -->
 11. **Wiring of a bounded context.** Its file in the `configuration` package, `<Context>Configuration`, declares one
     `@Bean` per application service (for example `orderManagement(OrderStore store)` returning
     `new OrderService(store)`). Adapters are created in their own adapter packages (rule 7). Nothing depends on
     a `@Configuration` class.
 12. **Naming**: incoming ports as in rule 2, other interfaces as in rule 3, `*Service` (application services), `*Controller`, `*PersistenceAdapter`, `*DomainAdapter`, `<Target>RestAdapter` (or the technology used), `SpringData*Repository`, `<Context><Kind>AdapterConfiguration`, `<Context>Configuration`.
+<!-- shared: rich-domain -->
 13. **Rich domain model, immutable value objects.** The domain is **not anemic** (an *anemic domain model* is one whose
     objects only hold data behind getters and setters while the logic lives in services): entities and aggregates carry
     their data *and* the behavior that changes it, and protect their invariants themselves, through factory methods
@@ -166,6 +182,7 @@ Layout of a hexagon (`<hexagon>` = `<base>` or `<base>/<context>`):
     records, with `private final` fields where possible and no `@Setter` (Lombok's `@Data` and `@Value` are banned anyway).
     A factory such as `place` enforces the creation rules; `restore` (rebuilding from storage) skips them on purpose,
     since a stored order may legitimately be in any state.
+<!-- /shared -->
 14. **Domain events.** A domain event is a plain `record` in `domain` (no Spring). The application service and the domain
     **never use `ApplicationEventPublisher`**, nor Spring Data's `AbstractAggregateRoot` or `@DomainEvents`: the service calls an outgoing port in
     `application/port/out` (for example `OrderEvents`), implemented by a package-private adapter in `adapter/out/event/`

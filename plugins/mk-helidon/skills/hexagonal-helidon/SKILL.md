@@ -105,25 +105,34 @@ main class may depend on them.
      connection pool, no Jackson, JSON-P/JSON-B or other JSON
      library. The cross-cutting concerns of the application services go through outgoing ports: the transaction
      boundary through `TransactionRunner` (rule 5), and likewise, when needed, the current user for authorization.
-   - **Lombok and JSpecify are allowed in `domain` and `application`** (compile-time annotations only). Mark the
+   - **Lombok and JSpecify are allowed in `domain` and `application`** (compile-time annotations only). It is recommended to mark the
      domain, service and port packages `@NullMarked` in a `package-info.java` and annotate the rare nullable value
      with `@Nullable`.
+<!-- shared: incoming-ports -->
 2. **One incoming port per business object** (an interface in `port/in`), named `<Object>Management` (`OrderManagement`,
    `InvoiceManagement`), with one method per use case. A business object is an aggregate, or a concept the application
    treats as one; an operation touching two goes on the port of the one it creates, otherwise of the one the
    use case is named after (placing an order that decrements the stock: `OrderManagement`). No interface per use
-   case: each one is one more dependency to inject into the incoming adapters.
+   case: each one is one more dependency to inject into the incoming adapters. Adapters (controllers
+   included) call the incoming port only, never the class in `application/service`.
+<!-- /shared -->
+<!-- shared: outgoing-ports -->
 3. **Outgoing ports** (interfaces in `port/out`): **one per business object and target system**, defined by the
    application, implemented by adapters. The persistence port is `<Object>Store`, even when it only reads (`OrderStore`
    saves and finds). A port to another target is named for the role it plays (`InvoiceIssuer`, `ShipmentRequester`) and
-   gains methods as needed. `TransactionRunner` (rule 5) is
-   technical: it stays a port of its own.
+   gains methods as needed.
+   An outgoing port returns `Optional` for a value that may be absent, never `null`.
    **Interface names follow the usual Java conventions** ([Baeldung](https://www.baeldung.com/java-interface-naming-conventions)):
-   a noun for a polymorphic interface or an adjective for a capability, the implementation combining its specialty
-   with the interface name. **Never** a `Port` or `UseCase` suffix, an `I` prefix or an `Impl` suffix.
-   Ports are recognized by their package, not by their name.
+   a noun for a polymorphic interface (`List`, `Connection`) or an adjective for a capability (`Comparable`), the
+   implementation combining its specialty with the interface name. **Never** a `Port` or `UseCase` suffix, an `I`
+   prefix or an `Impl` suffix. Ports are recognized by their package, not by their name.
+<!-- /shared -->
+   `TransactionRunner` (rule 5) is technical: it stays a port of its own.
+<!-- shared: commands -->
 4. **Each use case has its own input model** (a command). It validates itself in its constructor.
-   Use a Java `record` with a compact constructor. Business rules belong in the domain, not in the command.
+   Use a Java `record` with a compact constructor. Business rules belong in the domain model, not in the command.
+   **No Bean Validation anywhere** (`@Valid`, `jakarta.validation`, Hibernate Validator): the commands validate themselves.
+<!-- /shared -->
 5. **Application services** in `application/service`, **one per business object** (`OrderService`), implement its
    incoming port, orchestrate domain objects and
    outgoing ports, and own the cross-cutting concerns of the use case; they hold no business rule. They are `public`,
@@ -139,9 +148,11 @@ main class may depend on them.
    keeps **one** transaction: the callee joins the caller's, as with Spring's default propagation.
    This port is a convention of this skill, not of the book, which uses Spring's `@Transactional` on the
    application service.
-6. **Adapters own their models.** Web request/response records and SQL rows are separate from domain classes,
-   with explicit mappers. Choose the mapping strategy per boundary (no mapping, two-way, full, one-way)
-   and record any shortcut consciously, for example in an `ARCHITECTURE.md` or an ADR.
+<!-- shared: adapter-models -->
+6. **Adapters own their models.** Web request/response records and persistence models (JPA entities or row records) are
+   separate from domain classes, with explicit mappers. Choose the mapping strategy per boundary (no mapping, two-way,
+   full, one-way) and record any shortcut consciously, for example in an `ARCHITECTURE.md` or an ADR.
+<!-- /shared -->
 7. **Adapters never depend on each other and are package-private.** Without a container, each adapter package
    exposes **exactly one public class**, `<Context><Kind>AdapterConfiguration` (for example
    `SalesPersistenceAdapterConfiguration`, `SalesWebAdapterConfiguration`), which creates the package's adapters and
@@ -151,27 +162,34 @@ main class may depend on them.
    They call incoming ports only, read the body with `request.content().as(Request.class)` (Jackson media support),
    and translate `IllegalArgumentException` from commands and the domain into a `400` JSON response in the handler
    itself (`HttpRules` has no error handler; `HttpRouting.Builder.error(...)` is for application-wide handlers).
+<!-- shared: bounded-contexts -->
 8. **Joining two bounded contexts of the application.** The source context defines an outgoing port
    (`application/port/out`, in its own language and types). It is implemented by a `<Target>DomainAdapter` in
    `adapter/out/<target-context>/`, which calls the target context's **incoming port** (`<Object>Management`) directly and
    converts the source's types to the target's command. Nothing else of the target context may be used: not its
-   domain, services, outgoing ports or adapters. Wiring: with several contexts, each `<Context>Configuration` is an
+   domain, services, outgoing ports or adapters. The source's application layer only ever sees its own port.
+<!-- /shared -->
+   Wiring: with several contexts, each `<Context>Configuration` is an
    instance class (its constructor creates adapters and services; it exposes the incoming ports other contexts need
    and a `routing(HttpRules)` method), and `<App>Configuration` creates the target context first, then the source
    context with the target's incoming port, which the source's configuration passes to its
    `<Context><Target>DomainAdapterConfiguration`. Inside the source context, nothing but that adapter may import the
    target.
+<!-- shared: other-applications -->
 9. **Calling another application** (another service, for example a third party) goes through its **public API**, for
    example a REST service, but it can be another technology (messaging, gRPC...). The source defines an outgoing port in its
    `application/port/out`, implemented by an adapter in `adapter/out/<target>/` (for example
    `<Target>RestAdapter`) that calls the target's public API and maps the response to the source's own model.
+   There is **no compile-time dependency** between the two applications. If the API technology is not stated, ask the user.
+<!-- /shared -->
    Outgoing HTTP goes through **Helidon's `WebClient`** (`io.helidon.webclient.api.WebClient`), built from Helidon
    `Config` (base URI and client settings), never through a raw HTTP client (`java.net.http`, Apache or OkHttp).
    `WebClient` does **not** throw on an error status: check `response.status().family()` and throw.
-   There is **no compile-time dependency** between the two applications. If the API technology is not stated, ask the user.
+<!-- shared: common -->
 10. **`common`** (one package, directly under the base package) holds utilities usable anywhere in the application
     (all its contexts and layers). It depends on neither `domain`, `application`, `adapter` nor `configuration`.
-    It is not shared with other applications (rule 9).
+    It is not shared with other applications (see "Calling another application").
+<!-- /shared -->
     **Exception for several contexts on one database: `common/persistence/DbTransactions`**, a public class holding the
     application's single Hikari pool and binding the connection of the open transaction to the work. It is technology, so only
     persistence adapters and configuration classes may use it, never `application` (enforced by ArchUnit). This is a
@@ -223,10 +241,11 @@ main class may depend on them.
     `<Target>RestAdapter` (or the technology used), `JdbcTransactionRunner`, `DbTransactions`, `CloseOnStop`,
     `<Context><Kind>AdapterConfiguration`, `<Context>Configuration`, `<App>Configuration`,
     `<App>Application`.
+<!-- shared: rich-domain -->
 15. **Rich domain model, immutable value objects.** The domain is **not anemic** (an *anemic domain model* is one whose
     objects only hold data behind getters and setters while the logic lives in services): entities and aggregates carry
     their data *and* the behavior that changes it, and protect their invariants themselves, through factory methods
-    and intention-revealing methods (`Order.place(lines, placedAt)`, `order.cancel()`), never through public setters
+    and intention-revealing methods (`Order.place(lines)`, `order.cancel()`), never through public setters
     that let an application service assemble a valid state. The application service only orchestrates: it loads,
     calls domain behavior, saves. **Value objects** (`OrderId`, `Order.Line`, an amount of money) have no identity, are
     compared by value and are **immutable**: a change produces a new instance. That is why they are Java **`record`s**:
@@ -234,6 +253,9 @@ main class may depend on them.
     value cannot exist. A record is only *shallowly* immutable: copy mutable components in the compact constructor
     (`List.copyOf(...)`) and never expose mutable state. Entities have an identity and a lifecycle: they are classes, not
     records, with `private final` fields where possible and no `@Setter` (Lombok's `@Data` and `@Value` are banned anyway).
+    A factory such as `place` enforces the creation rules; `restore` (rebuilding from storage) skips them on purpose,
+    since a stored order may legitimately be in any state.
+<!-- /shared -->
 
 ## 4. Java 27 guidelines
 
@@ -244,7 +266,7 @@ main class may depend on them.
 - Lombok may be used in `domain` and `application` (for example `@Getter` on entities, `@RequiredArgsConstructor` on services
   and adapters). Declare it `provided` with the annotation processor path configured; its version is not managed by the
   Helidon BOM. `@Builder`, `@Data` and `@Value` are banned through `lombok.config` (`flagUsage = error`), as in the examples.
-- JSpecify (`org.jspecify:jspecify`, version not managed by the Helidon BOM) in `domain` and `application`: `@NullMarked` on packages.
+- JSpecify (`org.jspecify:jspecify`, version not managed by the Helidon BOM) in `domain` and `application`: `@NullMarked` recommended on their packages.
 - Sealed interfaces and pattern-matching `switch` for closed domain variants (for example result types).
 - `var` for obvious local types only; keep signatures explicit.
 - Do not enable preview features unless the user asks.
