@@ -32,14 +32,19 @@ You never modify files.
    Lombok and JSpecify (`org.jspecify..`) are explicitly allowed in `domain` and `application` and are not findings.
    The second edition's layout (`application/domain/model`, `application/domain/service`) is an observation: the skill
    uses the first edition's `domain` and `application/service`.
+<!-- shared: review-ports -->
 3. **Ports.** Incoming ports (use cases) live in `application/port/in`;
    outgoing ports live in `application/port/out`. There is **one incoming port per business
    object** (`<Object>Management`, one method per use case) and **one outgoing port per business object and target
    system** (persistence: `<Object>Store`). Violations: two incoming ports, two application services, or two outgoing
-   ports to the same target, for the same business object. `TransactionRunner` is technical and exempt. A single port under another
+   ports to the same target, for the same business object. A single port under another
    name is an observation. A business object is an aggregate or a concept treated as one. Interfaces are named
    as a noun or an adjective following Java conventions (https://www.baeldung.com/java-interface-naming-conventions):
-   a `Port` or `UseCase` suffix, an `I` prefix or an `Impl` suffix is a violation.
+   a `Port` or `UseCase` suffix, an `I` prefix or an `Impl` suffix is a violation. An outgoing port returning `null`
+   for an absent value instead of `Optional` is a finding. An adapter (a controller included) importing a class of
+   `application/service` is a violation: adapters call the incoming port only.
+<!-- /shared -->
+   `TransactionRunner` is technical and exempt from "one outgoing port per business object".
 4. **Services and transactions.** Application services in `application/service` implement incoming ports and use
    outgoing ports. They contain orchestration and the cross-cutting concerns, not business rules, HTTP or SQL, carry no
    annotation, and are public so the configuration can create them with `new`. A business rule coded in an
@@ -56,7 +61,11 @@ You never modify files.
    `HttpFeature` such as `CloseOnStop`, closed in `afterStop()`), or closed from a separate `Runtime.addShutdownHook`,
    is a finding. An explicit HikariCP version in the `pom.xml`, overriding the one managed by the Helidon BOM, is a
    finding (compatibility with the Helidon release).
+<!-- shared: review-input-models -->
 5. **Input models.** Each use case has its own command / input model that validates itself on construction.
+   Bean Validation anywhere (`@Valid`, `jakarta.validation..`, Hibernate Validator) is a violation.
+<!-- /shared -->
+<!-- shared: review-rich-domain -->
 6. **Rich domain and value objects** (rule "Rich domain model, immutable value objects" of the skill). Entities and
    aggregates in `domain` carry the behavior that changes their state and protect their invariants. Findings:
    - an anemic domain class: public setters (including Lombok `@Setter`), or state changed field by field from an
@@ -67,8 +76,10 @@ You never modify files.
      instead of a `record`;
    - a record that keeps a mutable collection or array passed to it without copying it (`List.copyOf(...)`) in its
      compact constructor, or that exposes mutable state.
+   A `restore` factory that skips the creation rules is intentional (a stored order may be in any state), not a finding.
    An entity written as a record is an observation: entities have an identity and a lifecycle. A class with getters
    only is not anemic when it carries its behavior: do not report it.
+<!-- /shared -->
 7. **Adapters.** `adapter/in/web` holds `*Controller` classes implementing `io.helidon.webserver.http.HttpService`
    and their web models; they call incoming ports only. `adapter/out/persistence` holds the persistence adapter, its SQL
    and the `JdbcTransactionRunner`; SQL is run through `PreparedStatement`, and SQL built by concatenating input
@@ -76,32 +87,40 @@ You never modify files.
    public class, `*AdapterConfiguration`, which creates the adapters and returns them typed as ports (or registers the
    controllers on `HttpRules`); every other top-level class of an adapter package is package-private.
    Domain objects are not serialized as JSON payloads or bound directly to SQL results unless the shortcut is documented.
+<!-- shared: review-mapping -->
 8. **Mapping.** Each boundary has an explicit mapping strategy. Undocumented shortcuts are findings.
+<!-- /shared -->
+<!-- shared: review-bounded-contexts -->
 9. **Bounded contexts of the application.** Each `<base>/<context>/` is its own hexagon. A context reaches
    another context only through an outgoing port of its own, implemented by a
    `*DomainAdapter` in `adapter/out/<target-context>/` that uses the target's incoming port (`<Object>Management` and its command)
    and nothing else of the target (no domain, services, outgoing ports or adapters). Anything else is a violation.
+<!-- /shared -->
    The source context's file in `configuration` may import the target's incoming port to wire the `*DomainAdapter`;
    that is not a finding. A cross-context call must run in the caller's transaction: each context's
    `TransactionRunner` adapter delegating to the application's shared `common/persistence/DbTransactions` is the expected
    design; separate transaction holders per context (a callee committing on its own) are a finding.
    Each context owns its database schema; a foreign key or SQL referencing another context's schema is a finding.
+<!-- shared: review-structure -->
    **Structure.** The base package is the application: one `common` package and one `configuration` package directly
    under it, and either the hexagon itself (a single bounded context: `domain`, `application`, `adapter` directly in
    the base package) or one package per bounded context directly under the base package. An intermediate grouping
    package (a "component" level such as `<base>/sales/order`), a `common` or `configuration` package inside a context,
    or a single context nested in its own package are findings.
+<!-- /shared -->
 10. **Other applications.** Another application (another service, a third party) is reached only through its public
    API (for example REST, or messaging), via an outgoing port and an adapter in `adapter/out/<target>/`. Any compile-time
    dependency on another application's classes is a violation, unless the user documented an in-process API.
    Outgoing HTTP must use Helidon's `WebClient` (`io.helidon.webclient..`) built from `Config`: `java.net.http`,
    `java.net.HttpURLConnection`, Apache HttpClient or OkHttp in application code is a violation. An adapter that ignores
    the response status (Helidon's `WebClient` does not throw on 4xx/5xx) is a finding.
+<!-- shared: review-common -->
 11. **Common.** `<base>/common` holds utilities usable anywhere in the application. It must not depend on `domain`,
-    `application`, `adapter` or `configuration`, and it is not shared with other applications. The one accepted
-    technical class is `common/persistence/DbTransactions` (shared Hikari pool and transaction of an application with
-    several contexts): its use
-    outside persistence adapters and configuration classes, in particular from `application`, is a violation.
+    `application`, `adapter` or `configuration`, and it is not shared with other applications.
+<!-- /shared -->
+    The one accepted technical class is `common/persistence/DbTransactions` (shared Hikari pool and transaction of an
+    application with several contexts): its use outside persistence adapters and configuration classes, in particular
+    from `application`, is a violation.
 12. **Configuration and wiring.** There is no container. The single `<base>/configuration` package holds one file per
     bounded context, `<Context>Configuration`, which creates the context's adapters (through the `*AdapterConfiguration`
     classes) and application services and registers its web adapters, plus `<App>Configuration`, the application-wide
@@ -121,7 +140,9 @@ You never modify files.
 ## How to report
 
 - Start by reading the package tree (Glob) and the `pom.xml` to learn the Helidon and Java versions, the base package and modules.
+<!-- shared: review-report -->
 - Use Grep on import statements to find violations; open files to confirm before reporting.
 - Report each finding as `path:line` — check violated — short explanation.
 - Group findings as **Violations** (rule broken) and **Observations** (judgement calls or documented shortcuts).
 - If something cannot be verified from the code, say so. Do not guess or invent findings.
+<!-- /shared -->

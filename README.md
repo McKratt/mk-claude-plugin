@@ -135,7 +135,7 @@ Each plugin follows [Semantic Versioning](https://semver.org/). Its version live
 - **MINOR**: new skill or agent, backwards-compatible
 - **PATCH**: backwards-compatible fixes and wording improvements
 
-Current versions: `mk-java` `0.2.1`, `mk-spring` `0.2.0`, `mk-spring-modules` `0.1.0`, `mk-helidon` `0.2.0`, `mk-plantuml` `0.3.1` (initial development, anything may change;
+Current versions: `mk-java` `0.2.1`, `mk-spring` `0.2.1`, `mk-spring-modules` `0.1.0`, `mk-helidon` `0.2.1`, `mk-plantuml` `0.3.1` (initial development, anything may change;
 they continue the numbering of the former single plugin `mk-claude-plugin`, last at `0.0.4`).
 
 ## References
