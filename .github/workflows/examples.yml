@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [single-context, multi-context, helidon-single-context, helidon-multi-context]
+        project: [single-context, multi-context, multi-module, helidon-single-context, helidon-multi-context]
         include:
           # Helidon 27 requires Java 27.
           - project: helidon-single-context
@@ -34,7 +34,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.m2/repository
-          key: maven-${{ matrix.project }}-${{ hashFiles(format('examples/{0}/pom.xml', matrix.project)) }}
+          key: maven-${{ matrix.project }}-${{ hashFiles(format('examples/{0}/**/pom.xml', matrix.project)) }}
           restore-keys: |
             maven-${{ matrix.project }}-
             maven-
@@ -48,7 +48,7 @@ jobs:
         run: |
           set -o pipefail
           mvn -B -ntp verify 2>&1 | tee build.log || {
-            grep -hE "Class <|Caused by|Method <|Constructor <|Field <|Error creating|Unsatisfied|No qualifying|Failed to|^\[ERROR\]   |AssertionError|Expecting|expected|Exception" build.log target/surefire-reports/*.txt target/failsafe-reports/*.txt 2>/dev/null | sort -u | head -40 \
+            grep -hE "Class <|Caused by|Method <|Constructor <|Field <|Error creating|Unsatisfied|No qualifying|Failed to|^\[ERROR\]   |AssertionError|Expecting|expected|Exception" build.log target/surefire-reports/*.txt target/failsafe-reports/*.txt */target/surefire-reports/*.txt */target/failsafe-reports/*.txt 2>/dev/null | sort -u | head -40 \
               | while IFS= read -r l; do echo "::error::${l:0:900}"; done
             exit 1
           }
@@ -83,6 +83,7 @@ jobs:
           - mk-java/evals/java25-reviewer-seeded-violations
           - mk-spring/evals/spring-hexagonal-reviewer-seeded-violations
           - mk-spring/evals/spring-testing-reviewer-seeded-violations
+          - mk-spring-modules/evals/spring-modules-reviewer-seeded-violations
           - mk-helidon/evals/helidon-hexagonal-reviewer-seeded-violations
         include:
           - fixture: mk-helidon/evals/helidon-hexagonal-reviewer-seeded-violations
@@ -97,7 +98,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.m2/repository
-          key: maven-${{ matrix.fixture }}-${{ hashFiles(format('plugins/{0}/fixture/pom.xml', matrix.fixture)) }}
+          key: maven-${{ matrix.fixture }}-${{ hashFiles(format('plugins/{0}/fixture/**/pom.xml', matrix.fixture)) }}
           restore-keys: |
             maven-${{ matrix.fixture }}-
             maven-

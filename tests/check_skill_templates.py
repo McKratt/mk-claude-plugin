@@ -7,6 +7,9 @@ and they are compiled together in one more project. A snippet without a context 
 hexagonal-helidon says its templates are copied from the Helidon examples: each block must be found verbatim there, unless
 its section says "not in the examples".
 
+hexagonal-spring-modules works the same way, for every block whatever its language (the POMs, the SQL and the
+settings are part of what it teaches): each must be found verbatim in examples/multi-module, which CI builds.
+
 hexagonal-spring's templates are a simplified variant of the examples, so they are turned into Maven projects that CI
 tests. The templates that are written twice (the JdbcClient alternative to the JPA adapter) go to a second project, where
 the later version replaces the earlier one. A block without a `package` line is a fragment: it is listed, not compiled.
@@ -23,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = ROOT / "plugins/mk-spring/skills/hexagonal-spring/references/templates.md"
 HELIDON_TEMPLATES = ROOT / "plugins/mk-helidon/skills/hexagonal-helidon/references/templates.md"
+MODULES_TEMPLATES = ROOT / "plugins/mk-spring-modules/skills/hexagonal-spring-modules/references/templates.md"
 EXAMPLE = ROOT / "examples/single-context"  # its pom has every dependency the templates use
 
 # Types the templates rely on without defining them: hypothetical ones, and the entry point every application has.
@@ -53,22 +57,24 @@ def strip_lines(source):
     return "\n".join(line.rstrip() for line in source.strip().splitlines())
 
 
-def check_helidon():
-    examples = [strip_lines(p.read_text(encoding="utf-8")) for p in ROOT.glob("examples/helidon-*/src/**/*.java")]
+def check_copies(templates, patterns, language="java"):
+    """Exits unless every block of `language` in the templates is found verbatim in a file matching the patterns."""
+    examples = [strip_lines(p.read_text(encoding="utf-8"))
+                for pattern in patterns for p in ROOT.glob(pattern) if p.is_file()]
     drifted, checked = [], 0
-    for section in re.split(r"^(?=## )", HELIDON_TEMPLATES.read_text(encoding="utf-8"), flags=re.MULTILINE):
+    for section in re.split(r"^(?=## )", templates.read_text(encoding="utf-8"), flags=re.MULTILINE):
         if "not in the examples" in section.split("\n", 1)[0]:
             continue
-        for block in java_blocks(section):
+        for block in re.findall(rf"^```(?:{language})\n(.*?)^```", section, re.MULTILINE | re.DOTALL):
             checked += 1
             first, _, rest = strip_lines(block).partition("\n")
             code = rest.strip() if first.startswith("//") else strip_lines(block)  # the first line names the file
             if not any(code in example for example in examples):
-                drifted.append(first)
+                drifted.append(f"{section.splitlines()[0]} | {first}")
     if drifted or not checked:
-        sys.exit(f"{HELIDON_TEMPLATES.relative_to(ROOT)}: {len(drifted)} of {checked} Java blocks differ from the"
+        sys.exit(f"{templates.relative_to(ROOT)}: {len(drifted)} of {checked} blocks differ from the"
                  " examples:\n  " + "\n  ".join(drifted))
-    print(f"helidon templates: {checked} blocks match the examples", file=sys.stderr)
+    print(f"{templates.parent.parent.name} templates: {checked} blocks match the examples", file=sys.stderr)
 
 
 def java_file(block):
@@ -125,7 +131,9 @@ def write(project, files):
 
 
 def main(output):
-    check_helidon()
+    check_copies(HELIDON_TEMPLATES, ["examples/helidon-*/src/**/*.java"])
+    check_copies(MODULES_TEMPLATES, [f"examples/multi-module/{p}" for p in
+                                     ("pom.xml", "lombok.config", "*/pom.xml", "*/src/**/*")], r"\w+")
     blocks = java_blocks(TEMPLATES.read_text(encoding="utf-8"))
     first, second = {}, {}
     for block in STUBS + blocks:

@@ -1,11 +1,12 @@
 # mk-claude-plugin
 
-A Claude Code marketplace (`mckratt-plugins`) with three plugins for Java projects and one for PlantUML diagrams. Each plugin has a `README.md` at its root that describes it in detail and explains how to install and use it ([`mk-java`](plugins/mk-java/README.md), [`mk-spring`](plugins/mk-spring/README.md), [`mk-helidon`](plugins/mk-helidon/README.md), [`mk-plantuml`](plugins/mk-plantuml/README.md)):
+A Claude Code marketplace (`mckratt-plugins`) with four plugins for Java projects and one for PlantUML diagrams. Each plugin has a `README.md` at its root that describes it in detail and explains how to install and use it ([`mk-java`](plugins/mk-java/README.md), [`mk-spring`](plugins/mk-spring/README.md), [`mk-spring-modules`](plugins/mk-spring-modules/README.md), [`mk-helidon`](plugins/mk-helidon/README.md), [`mk-plantuml`](plugins/mk-plantuml/README.md)):
 
 | Plugin | Depends on | Contents |
 | ------ | ---------- | -------- |
 | `mk-java` | | Java skills and agents shared by the other plugins |
 | `mk-spring` | `mk-java` | Spring Boot skills and agents |
+| `mk-spring-modules` | `mk-java` | Spring Boot skill and agent for a multi-module hexagon (one Maven module per layer and adapter, Kafka outbox) |
 | `mk-helidon` | `mk-java` | Helidon 27 skills and agent |
 | `mk-plantuml` | | The `plantroute` CLI (source and launcher), a skill that runs it, and an agent that verifies the SVG files generated from PlantUML diagrams |
 
@@ -21,6 +22,8 @@ A Claude Code marketplace (`mckratt-plugins`) with three plugins for Java projec
 | `mk-spring` | Skill | `spring-testing` | `/mk-spring:spring-testing` | Spring Boot 4 test mechanics: `@SpringBootTest` use case tests, `@ServiceConnection`, `wiremock-spring-boot`, `RestTestClient`, slice tests |
 | `mk-spring` | Agent | `spring-hexagonal-reviewer` | `mk-spring:spring-hexagonal-reviewer` | Read-only review of a codebase against the `hexagonal-spring` rules |
 | `mk-spring` | Agent | `spring-testing-reviewer` | `mk-spring:spring-testing-reviewer` | Read-only review of the tests of a Spring Boot codebase against the `spring-testing` and `java-testing` rules |
+| `mk-spring-modules` | Skill | `hexagonal-spring-modules` | `/mk-spring-modules:hexagonal-spring-modules` | Scaffold or extend a Spring Boot 4 service as a multi-module Maven hexagon (one module per layer and adapter), outgoing ports in the domain, Kafka events through a transactional outbox |
+| `mk-spring-modules` | Agent | `spring-modules-reviewer` | `mk-spring-modules:spring-modules-reviewer` | Read-only review of a multi-module service against the `hexagonal-spring-modules` rules (module graph, pure domain, ports, outbox, consumers) |
 | `mk-helidon` | Skill | `hexagonal-helidon` | `/mk-helidon:hexagonal-helidon` | Structure a Helidon 27 / Java 27 project following the same book, wired by hand without a container |
 | `mk-helidon` | Agent | `helidon-hexagonal-reviewer` | `mk-helidon:helidon-hexagonal-reviewer` | Read-only review of a Helidon codebase against the `hexagonal-helidon` rules |
 | `mk-plantuml` | Skill | `plantroute` | `/mk-plantuml:plantroute` | Runs the `plantroute` CLI on `.puml` files (PlantUML places the boxes, plantroute recomputes every arrow and writes `NAME.routed.svg`), explains its exit code and options, then has `plantuml-svg-checker` verify the result |
@@ -34,6 +37,7 @@ it as a dependency:
 ```
 /plugin marketplace add McKratt/mk-claude-plugin
 /plugin install mk-spring@mckratt-plugins
+/plugin install mk-spring-modules@mckratt-plugins   # alternative to mk-spring: install one of the two on a project, not both
 /plugin install mk-helidon@mckratt-plugins
 /plugin install mk-plantuml@mckratt-plugins     # independent of the Java plugins
 ```
@@ -42,7 +46,7 @@ To share it with everyone working in a repository, run from that repository's sh
 
 ```bash
 claude plugin marketplace add McKratt/mk-claude-plugin --scope project
-claude plugin install mk-spring@mckratt-plugins --scope project   # or mk-helidon
+claude plugin install mk-spring@mckratt-plugins --scope project   # or mk-spring-modules, mk-helidon
 ```
 
 The former single plugin `mk-claude-plugin` no longer exists: uninstall it (`/plugin uninstall mk-claude-plugin@mckratt-plugins`)
@@ -128,7 +132,7 @@ Each plugin follows [Semantic Versioning](https://semver.org/). Its version live
 - **MINOR**: new skill or agent, backwards-compatible
 - **PATCH**: backwards-compatible fixes and wording improvements
 
-Current versions: `mk-java` `0.2.1`, `mk-spring` `0.2.0`, `mk-helidon` `0.2.0`, `mk-plantuml` `0.3.1` (initial development, anything may change;
+Current versions: `mk-java` `0.2.1`, `mk-spring` `0.2.0`, `mk-spring-modules` `0.1.0`, `mk-helidon` `0.2.0`, `mk-plantuml` `0.3.1` (initial development, anything may change;
 they continue the numbering of the former single plugin `mk-claude-plugin`, last at `0.0.4`).
 
 ## References

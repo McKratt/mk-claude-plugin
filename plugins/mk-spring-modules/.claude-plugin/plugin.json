@@ -1,0 +1,11 @@
+{
+  "name": "mk-spring-modules",
+  "description": "Spring Boot hexagonal architecture with one Maven module per layer and adapter, outgoing ports in the domain and Kafka through a transactional outbox; architecture reviewer",
+  "version": "0.1.0",
+  "author": {
+    "name": "McKratt"
+  },
+  "dependencies": [
+    "mk-java"
+  ]
+}
