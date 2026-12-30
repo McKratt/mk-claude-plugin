@@ -1,7 +1,7 @@
 {
   "name": "mk-helidon",
   "description": "Helidon 27 skills and agent: hexagonal architecture wired without a container, architecture reviewer",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": {
     "name": "McKratt"
   },
