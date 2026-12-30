@@ -94,6 +94,9 @@ Two levels:
   `python3 tests/check_plugin.py`. The script fails if a skill or agent has no eval case tagged with its name, if a
   plugin has no case tagged `negative`, or if a case does not load its plugin and the plugin's dependencies. The unit
   tests of `mk-plantuml` (its checker script) run there too.
+  The script also keeps the rules that `mk-spring` and `mk-helidon` share identical: a block between
+  `<!-- shared: NAME -->` and `<!-- /shared -->` in a `SKILL.md` or an agent must read the same in every file carrying
+  `NAME`. Change all copies together, and inside a block cite another rule by its name, not its number.
 - **Evals** (real Claude sessions, run locally only, not by CI): one directory per case
   under `plugins/<plugin>/evals/`, with the prompt in `prompt.md` and one grader per file in `graders/` (mostly
   regexes on the answer, an LLM rubric where a regex cannot judge). In the `prompt.md` frontmatter, `tags` names the
@@ -114,6 +117,7 @@ The [`examples`](.github/workflows/examples.yml) workflow builds every piece of 
 ```bash
 python3 tests/check_skill_templates.py /tmp/skill-java   # then `mvn test` in each directory it prints (empty directory)
 python3 tests/check_plugin.py
+python3 -m unittest discover -s tests -v                        # the shared-block check
 python3 -m unittest discover -s plugins/mk-plantuml/tests -v    # checker of mk-plantuml (no Java, no PlantUML needed)
 cargo test --manifest-path plugins/mk-plantuml/plantroute/Cargo.toml    # the plantroute CLI (no Java, no PlantUML needed)
 claude plugin eval . --eval-dir plugins/mk-spring/evals --scaffold --no-publish     # one plugin, 3 runs per case, with and without it
