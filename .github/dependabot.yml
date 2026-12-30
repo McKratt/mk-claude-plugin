@@ -4,6 +4,7 @@ updates:
     directories:
       - /examples/single-context
       - /examples/multi-context
+      - /examples/multi-module
       - /examples/helidon-single-context
       - /examples/helidon-multi-context
     schedule:
@@ -22,6 +23,7 @@ updates:
     directories:
       - /plugins/mk-java/evals/*/fixture
       - /plugins/mk-spring/evals/*/fixture
+      - /plugins/mk-spring-modules/evals/*/fixture
       - /plugins/mk-helidon/evals/*/fixture
     schedule:
       interval: weekly

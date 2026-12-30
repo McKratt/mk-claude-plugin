@@ -16,6 +16,11 @@
       "description": "Spring Boot skills and agents: hexagonal architecture (first-edition layout of Get Your Hands Dirty on Clean Architecture), Spring testing, architecture and test reviewers"
     },
     {
+      "name": "mk-spring-modules",
+      "source": "./plugins/mk-spring-modules",
+      "description": "Spring Boot hexagonal architecture with one Maven module per layer and adapter, outgoing ports in the domain and Kafka through a transactional outbox; architecture reviewer"
+    },
+    {
       "name": "mk-helidon",
       "source": "./plugins/mk-helidon",
       "description": "Helidon 27 skills and agent: hexagonal architecture wired without a container, architecture reviewer"

@@ -9,10 +9,17 @@ status=0
 
 probe() { # project, annotation, class name, extra body
   local project="$1" annotation="$2" name="$3" body="$4"
-  local dir="$root/$project/src/main/java/com/example/shop/configuration"
+  local dir pkg
+  if [ "$project" = multi-module ]; then
+    dir="$root/$project/greetings-domain/src/main/java/com/example/greetings/domain"
+    pkg=com.example.greetings.domain
+  else
+    dir="$root/$project/src/main/java/com/example/shop/configuration"
+    pkg=com.example.shop.configuration
+  fi
   local file="$dir/$name.java"
   cat > "$file" <<JAVA
-package com.example.shop.configuration;
+package $pkg;
 
 $annotation
 class $name {
@@ -25,7 +32,7 @@ JAVA
   return $rc
 }
 
-for project in single-context multi-context helidon-single-context helidon-multi-context; do
+for project in single-context multi-context multi-module helidon-single-context helidon-multi-context; do
   echo "== $project"
   if probe "$project" "@lombok.Getter" "ProbeAllowed" "    private String value = \"x\";"; then
     echo "  OK    @Getter compiles"

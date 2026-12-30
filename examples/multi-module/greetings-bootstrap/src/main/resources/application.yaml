@@ -1,0 +1,32 @@
+server:
+  shutdown: graceful
+
+spring:
+  application:
+    name: greetings
+  threads:
+    virtual:
+      enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/greetings}
+    username: ${DB_USER:greetings}
+    password: ${DB_PASSWORD:greetings}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+
+greetings:
+  message:
+    topic: greetings
+    producer:
+      topic-name: ${greetings.message.topic}
+      send-timeout: 10s
+      relay-delay: 1s

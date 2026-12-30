@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [mk-java, mk-spring, mk-helidon, mk-plantuml]
+        plugin: [mk-java, mk-spring, mk-spring-modules, mk-helidon, mk-plantuml]
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
